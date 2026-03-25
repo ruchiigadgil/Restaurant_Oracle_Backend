@@ -51,3 +51,19 @@ export type MenuItemRow = {
   tags?: string | null
   position?: number
 }
+
+/** public.twitter_reviews — X/Twitter segments from twitter-pipeline */
+export type TwitterReviewRow = {
+  id?: string
+  restaurant_name: string
+  search_location?: string | null
+  user_handle?: string | null
+  source?: string | null
+  review_snippet?: string | null
+  category?: string | null
+  sentiment?: string | null
+  rating?: string | null
+  full_tweet_content?: string | null
+  note?: string | null
+  created_at?: string
+}

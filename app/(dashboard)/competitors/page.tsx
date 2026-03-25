@@ -1,6 +1,7 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import dynamic from "next/dynamic"
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -9,13 +10,20 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Progress } from "@/components/ui/progress"
-import { useRestaurant, generateMockRestaurantData, type Competitor, type SourcedInsight, type SourceConfidence } from "@/components/restaurant/restaurant-context"
+import {
+  useRestaurant,
+  generateMockRestaurantData,
+  type Competitor,
+  type RestaurantData,
+  type SourcedInsight,
+  type SourceConfidence,
+} from "@/components/restaurant/restaurant-context"
+import { pickFiniteCoord } from "@/lib/geo"
+import { alignCompetitorsForMap } from "@/lib/map-competitors"
 import {
   MapPin,
   Star,
-  MessageSquare,
   TrendingUp,
-  TrendingDown,
   ExternalLink,
   Plus,
   Navigation,
@@ -23,11 +31,12 @@ import {
   BarChart3,
   Users,
   Award,
-  AlertTriangle,
   Shield,
   Package,
   DollarSign,
   Megaphone,
+  RefreshCw,
+  Sparkles,
 } from "lucide-react"
 import {
   Bar,
@@ -45,6 +54,55 @@ import {
   XAxis,
   YAxis,
 } from "recharts"
+
+const CompetitorLeafletMap = dynamic(
+  () => import("@/components/competitors/competitor-leaflet-map").then((m) => m.CompetitorLeafletMap),
+  { ssr: false, loading: () => <div className="h-[400px] w-full animate-pulse rounded-xl bg-muted" /> }
+)
+
+/** Prefer Zomato JSON-LD geo from scrape, then top-level lat/lng on RestaurantData */
+function getRestaurantAnchor(r: RestaurantData): { lat: number; lng: number } | null {
+  const p = r.zomatoScrape?.payload?.restaurant
+  const lat = pickFiniteCoord(p?.latitude) ?? pickFiniteCoord(r.lat)
+  const lng = pickFiniteCoord(p?.longitude) ?? pickFiniteCoord(r.lng)
+  if (lat !== undefined && lng !== undefined) {
+    return { lat, lng }
+  }
+  return null
+}
+
+async function discoverCompetitorsClient(
+  restaurant: RestaurantData,
+  anchor: { lat: number; lng: number },
+  signal?: AbortSignal
+): Promise<{ competitors: Competitor[]; warning: string | null }> {
+  const res = await fetch("/api/competitors/discover", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      restaurantName: restaurant.name,
+      lat: anchor.lat,
+      lng: anchor.lng,
+      location: restaurant.location,
+    }),
+    signal,
+  })
+  const data = (await res.json()) as {
+    ok?: boolean
+    competitors?: Competitor[]
+    error?: string
+    warning?: string
+    note?: string
+  }
+  if (!res.ok) {
+    throw new Error(data.error || res.statusText)
+  }
+  if (!data.ok || !Array.isArray(data.competitors)) {
+    throw new Error("Invalid discover response")
+  }
+  const msg = data.warning || data.note || null
+  return { competitors: data.competitors, warning: msg }
+}
 
 // 4P's Components
 function ConfidenceBadge({ confidence }: { confidence: SourceConfidence }) {
@@ -132,200 +190,60 @@ function FourPCard({
   )
 }
 
-function CompetitorMapVisualization({ 
-  restaurant, 
-  competitors, 
-  selectedCompetitor 
-}: { 
-  restaurant: { name: string; lat?: number; lng?: number }
-  competitors: Competitor[]
-  selectedCompetitor: string | null
-}) {
-  // Simple visual map representation
-  const maxDistance = Math.max(...competitors.map(c => c.distance), 3)
-  
-  return (
-    <div className="relative w-full h-[400px] bg-secondary/30 rounded-xl overflow-hidden">
-      {/* Grid lines */}
-      <div className="absolute inset-0 opacity-20">
-        {[1, 2, 3].map(i => (
-          <div 
-            key={i}
-            className="absolute border border-border rounded-full"
-            style={{
-              width: `${(i / 3) * 100}%`,
-              height: `${(i / 3) * 100}%`,
-              top: `${50 - (i / 3) * 50}%`,
-              left: `${50 - (i / 3) * 50}%`,
-            }}
-          />
-        ))}
-      </div>
-
-      {/* Distance labels */}
-      <div className="absolute top-1/2 right-4 transform -translate-y-1/2 text-xs text-muted-foreground">
-        <div className="space-y-12">
-          <div>1 km</div>
-          <div>2 km</div>
-          <div>3 km</div>
-        </div>
-      </div>
-
-      {/* Your restaurant (center) */}
-      <div 
-        className="absolute w-6 h-6 rounded-full bg-primary border-2 border-primary-foreground transform -translate-x-1/2 -translate-y-1/2 z-10 glow-primary"
-        style={{ top: '50%', left: '50%' }}
-      >
-        <div className="absolute -bottom-8 left-1/2 transform -translate-x-1/2 whitespace-nowrap">
-          <Badge variant="default" className="text-xs">{restaurant.name}</Badge>
-        </div>
-      </div>
-
-      {/* Competitors */}
-      {competitors.map((competitor, idx) => {
-        const angle = (idx / competitors.length) * 2 * Math.PI - Math.PI / 2
-        const distance = (competitor.distance / maxDistance) * 40 // 40% from center
-        const x = 50 + Math.cos(angle) * distance
-        const y = 50 + Math.sin(angle) * distance
-        const isSelected = selectedCompetitor === competitor.name
-
-        return (
-          <div
-            key={competitor.name}
-            className={`absolute w-5 h-5 rounded-full transform -translate-x-1/2 -translate-y-1/2 transition-all cursor-pointer ${
-              isSelected 
-                ? 'bg-amber-500 scale-125 z-20' 
-                : 'bg-secondary hover:bg-secondary/80 z-10'
-            }`}
-            style={{ top: `${y}%`, left: `${x}%` }}
-          >
-            <div className={`absolute -bottom-8 left-1/2 transform -translate-x-1/2 whitespace-nowrap transition-opacity ${
-              isSelected ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
-            }`}>
-              <span className="text-xs text-foreground bg-card px-2 py-0.5 rounded border border-border">
-                {competitor.name}
-              </span>
-            </div>
-          </div>
-        )
-      })}
-
-      {/* Legend */}
-      <div className="absolute bottom-4 left-4 flex items-center gap-4 text-xs">
-        <div className="flex items-center gap-2">
-          <div className="w-3 h-3 rounded-full bg-primary" />
-          <span className="text-muted-foreground">Your Restaurant</span>
-        </div>
-        <div className="flex items-center gap-2">
-          <div className="w-3 h-3 rounded-full bg-secondary" />
-          <span className="text-muted-foreground">Competitors</span>
-        </div>
-      </div>
-    </div>
-  )
-}
-
-function CompetitorCard({ 
-  competitor, 
-  yourRating,
-  isSelected,
-  onSelect,
-}: { 
-  competitor: Competitor
-  yourRating: number
-  isSelected: boolean
-  onSelect: () => void
-}) {
-  const ratingDiff = competitor.rating - yourRating
-  
-  return (
-    <Card 
-      className={`framework-card card-hover cursor-pointer transition-all ${
-        isSelected ? 'ring-2 ring-primary' : ''
-      }`}
-      onClick={onSelect}
-    >
-      <CardContent className="p-4">
-        <div className="flex items-start justify-between mb-3">
-          <div>
-            <h3 className="font-semibold text-foreground">{competitor.name}</h3>
-            <div className="flex items-center gap-2 text-xs text-muted-foreground mt-1">
-              <MapPin className="w-3 h-3" />
-              {competitor.distance.toFixed(1)} km away
-            </div>
-          </div>
-          <div className="text-right">
-            <div className="flex items-center gap-1">
-              <Star className="w-4 h-4 text-amber-400 fill-amber-400" />
-              <span className="font-semibold text-foreground">{competitor.rating.toFixed(1)}</span>
-            </div>
-            <div className={`text-xs flex items-center justify-end gap-1 ${
-              ratingDiff > 0 ? 'text-red-400' : ratingDiff < 0 ? 'text-emerald-400' : 'text-muted-foreground'
-            }`}>
-              {ratingDiff > 0 ? (
-                <><TrendingUp className="w-3 h-3" /> +{ratingDiff.toFixed(1)}</>
-              ) : ratingDiff < 0 ? (
-                <><TrendingDown className="w-3 h-3" /> {ratingDiff.toFixed(1)}</>
-              ) : (
-                'Same'
-              )}
-            </div>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2 mb-3">
-          <Badge variant="secondary" className="text-xs">
-            <MessageSquare className="w-3 h-3 mr-1" />
-            {competitor.reviewCount.toLocaleString()} reviews
-          </Badge>
-        </div>
-
-        <div className="space-y-2">
-          <div>
-            <div className="text-xs text-muted-foreground mb-1 flex items-center gap-1">
-              <Shield className="w-3 h-3 text-emerald-400" /> Strengths
-            </div>
-            <div className="flex flex-wrap gap-1">
-              {competitor.strengths.slice(0, 2).map((s, idx) => (
-                <Badge key={idx} variant="outline" className="text-xs bg-emerald-500/10 border-emerald-500/30 text-emerald-400">
-                  {s}
-                </Badge>
-              ))}
-            </div>
-          </div>
-          <div>
-            <div className="text-xs text-muted-foreground mb-1 flex items-center gap-1">
-              <AlertTriangle className="w-3 h-3 text-amber-400" /> Weaknesses
-            </div>
-            <div className="flex flex-wrap gap-1">
-              {competitor.weaknesses.slice(0, 2).map((w, idx) => (
-                <Badge key={idx} variant="outline" className="text-xs bg-amber-500/10 border-amber-500/30 text-amber-400">
-                  {w}
-                </Badge>
-              ))}
-            </div>
-          </div>
-        </div>
-
-        <a 
-          href={competitor.url} 
-          target="_blank" 
-          rel="noopener noreferrer"
-          className="mt-3 flex items-center justify-center gap-2 text-xs text-primary hover:underline"
-          onClick={(e) => e.stopPropagation()}
-        >
-          View on Zomato <ExternalLink className="w-3 h-3" />
-        </a>
-      </CardContent>
-    </Card>
-  )
-}
-
 export default function CompetitorsPage() {
   const { restaurant, setRestaurant } = useRestaurant()
   const [selectedCompetitor, setSelectedCompetitor] = useState<string | null>(null)
   const [radiusFilter, setRadiusFilter] = useState<string>("all")
   const [newCompetitorUrl, setNewCompetitorUrl] = useState("")
+  /** undefined = discovery not finished; [] = finished with no geocoded pins (fallback to mock) */
+  const [liveCompetitors, setLiveCompetitors] = useState<Competitor[] | undefined>(undefined)
+  const [discoverLoading, setDiscoverLoading] = useState(false)
+  const [discoverError, setDiscoverError] = useState<string | null>(null)
+
+  const anchor = useMemo(() => (restaurant ? getRestaurantAnchor(restaurant) : null), [restaurant])
+
+  const restaurantRef = useRef(restaurant)
+  restaurantRef.current = restaurant
+  const anchorRef = useRef(anchor)
+  anchorRef.current = anchor
+
+  const discoverKey = useMemo(
+    () =>
+      `${restaurant?.name ?? ""}|${restaurant?.location ?? ""}|${anchor?.lat ?? ""}|${anchor?.lng ?? ""}`,
+    [restaurant?.name, restaurant?.location, anchor?.lat, anchor?.lng]
+  )
+
+  const runDiscover = useCallback(async (signal?: AbortSignal) => {
+    const r = restaurantRef.current
+    const a = anchorRef.current
+    if (!r || !a) return
+    setDiscoverLoading(true)
+    setDiscoverError(null)
+    try {
+      const { competitors, warning } = await discoverCompetitorsClient(r, a, signal)
+      if (signal?.aborted) return
+      setLiveCompetitors(competitors)
+      setDiscoverError(warning)
+    } catch (e) {
+      if (signal?.aborted) return
+      setDiscoverError(e instanceof Error ? e.message : "Discovery failed")
+      setLiveCompetitors([])
+    } finally {
+      if (!signal?.aborted) setDiscoverLoading(false)
+    }
+  }, [])
+
+  /** Real-time: Groq + geocoding when coordinates exist; clears live list when name/location/coords change */
+  useEffect(() => {
+    if (!anchor) {
+      setLiveCompetitors(undefined)
+      return
+    }
+    setLiveCompetitors(undefined)
+    const ac = new AbortController()
+    void runDiscover(ac.signal)
+    return () => ac.abort()
+  }, [discoverKey, anchor, runDiscover])
 
   useEffect(() => {
     if (!restaurant) {
@@ -342,6 +260,41 @@ export default function CompetitorsPage() {
     }
   }, [restaurant, setRestaurant])
 
+  const baseCompetitors = useMemo(() => {
+    if (!restaurant) return [] as Competitor[]
+    if (anchor && liveCompetitors === undefined) return []
+    if (liveCompetitors === undefined) return restaurant.competitors
+    if (liveCompetitors.length > 0) return liveCompetitors
+    return restaurant.competitors
+  }, [liveCompetitors, restaurant, anchor])
+
+  const filteredCompetitors = useMemo(() => {
+    if (radiusFilter === "all") return baseCompetitors
+    const km = Number.parseFloat(radiusFilter)
+    return baseCompetitors.filter((c) => c.distance <= km)
+  }, [baseCompetitors, radiusFilter])
+
+  useEffect(() => {
+    if (filteredCompetitors.length === 0) {
+      setSelectedCompetitor(null)
+      return
+    }
+    setSelectedCompetitor((prev) => {
+      if (prev && filteredCompetitors.some((c) => c.name === prev)) return prev
+      return filteredCompetitors[0]?.name ?? null
+    })
+  }, [filteredCompetitors])
+
+  /** Groq + Nominatim pins vs mock rows placed around scraped outlet */
+  const hasGeocodedPins = liveCompetitors !== undefined && liveCompetitors.length > 0
+
+  const competitorsForMap = useMemo(() => {
+    if (!anchor) return []
+    return alignCompetitorsForMap(anchor, filteredCompetitors, hasGeocodedPins)
+  }, [anchor, filteredCompetitors, hasGeocodedPins])
+
+  const selectedCompetitorData = baseCompetitors.find((c) => c.name === selectedCompetitor)
+
   if (!restaurant) {
     return (
       <div className="flex items-center justify-center h-[calc(100vh-56px)]">
@@ -352,12 +305,6 @@ export default function CompetitorsPage() {
       </div>
     )
   }
-
-  const filteredCompetitors = radiusFilter === "all" 
-    ? restaurant.competitors 
-    : restaurant.competitors.filter(c => c.distance <= parseFloat(radiusFilter))
-
-  const selectedCompetitorData = restaurant.competitors.find(c => c.name === selectedCompetitor)
 
   // Comparison radar chart data
   const radarData = [
@@ -370,8 +317,8 @@ export default function CompetitorsPage() {
   ]
 
   // Comparison bar chart data
-  const comparisonBarData = restaurant.competitors.map(c => ({
-    name: c.name.split(' ')[0],
+  const comparisonBarData = baseCompetitors.map((c) => ({
+    name: c.name.split(" ")[0],
     rating: c.rating,
     reviews: c.reviewCount / 100,
   }))
@@ -389,7 +336,9 @@ export default function CompetitorsPage() {
       <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-foreground">Competitor Analysis</h1>
-          <p className="text-muted-foreground">Real-time competitor tracking and benchmarking within your area</p>
+          <p className="text-muted-foreground">
+            Competitors refresh from Groq when your outlet location or name changes; map uses OpenStreetMap geocoding.
+          </p>
         </div>
         <div className="flex items-center gap-2">
           <Select value={radiusFilter} onValueChange={setRadiusFilter}>
@@ -410,21 +359,70 @@ export default function CompetitorsPage() {
       <div className="grid lg:grid-cols-3 gap-6">
         {/* Map Visualization */}
         <Card className="framework-card lg:col-span-2">
-          <CardHeader>
-            <CardTitle className="text-sm font-medium flex items-center gap-2">
-              <Navigation className="w-4 h-4 text-primary" />
-              Competitor Map
-            </CardTitle>
-            <CardDescription className="text-xs">
-              {filteredCompetitors.length} competitors within {radiusFilter === "all" ? "3" : radiusFilter} km radius
-            </CardDescription>
+          <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-2">
+            <div className="space-y-1">
+              <CardTitle className="text-sm font-medium flex items-center gap-2 flex-wrap">
+                <Navigation className="w-4 h-4 text-primary" />
+                Competitor Map
+                {liveCompetitors !== undefined && liveCompetitors.length > 0 && (
+                  <Badge variant="secondary" className="text-[10px] gap-1 font-normal">
+                    <Sparkles className="w-3 h-3" />
+                    Groq + OpenStreetMap
+                  </Badge>
+                )}
+              </CardTitle>
+              <CardDescription className="text-xs">
+                {discoverLoading && anchor && liveCompetitors === undefined
+                  ? "Analyzing competitors with Groq…"
+                  : `${filteredCompetitors.length} competitors within ${radiusFilter === "all" ? "3" : radiusFilter} km · outlet uses scraped coordinates`}
+                {!hasGeocodedPins && anchor && !discoverLoading ? " · competitor pins placed by distance around your location" : ""}
+                {discoverLoading && !(anchor && liveCompetitors === undefined) ? " · refreshing…" : ""}
+              </CardDescription>
+            </div>
+            {anchor && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="shrink-0"
+                disabled={discoverLoading}
+                onClick={() => {
+                  if (!restaurant || !anchor) return
+                  void runDiscover()
+                }}
+              >
+                <RefreshCw className={`w-3.5 h-3.5 mr-1.5 ${discoverLoading ? "animate-spin" : ""}`} />
+                Refresh
+              </Button>
+            )}
           </CardHeader>
+          {discoverError && (
+            <div className="px-6 pb-0 text-xs text-amber-600 dark:text-amber-400">{discoverError}</div>
+          )}
           <CardContent>
-            <CompetitorMapVisualization 
-              restaurant={{ name: restaurant.name }}
-              competitors={filteredCompetitors}
-              selectedCompetitor={selectedCompetitor}
-            />
+            {(() => {
+              const mapAnchor = getRestaurantAnchor(restaurant)
+              const mapRadiusKm = radiusFilter === "all" ? 3 : Number.parseFloat(radiusFilter)
+              if (!mapAnchor) {
+                return (
+                  <div className="flex h-[400px] flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-border px-4 text-center text-sm text-muted-foreground">
+                    <MapPin className="h-8 w-8 opacity-50" />
+                    <p>Set restaurant coordinates (or run a Zomato scrape that returns latitude/longitude) to show the real map.</p>
+                  </div>
+                )
+              }
+              return (
+                <CompetitorLeafletMap
+                  key={`${mapAnchor.lat.toFixed(6)}-${mapAnchor.lng.toFixed(6)}`}
+                  restaurantName={restaurant.name}
+                  restaurantLat={mapAnchor.lat}
+                  restaurantLng={mapAnchor.lng}
+                  competitors={competitorsForMap}
+                  selectedCompetitor={selectedCompetitor}
+                  radiusKm={mapRadiusKm}
+                />
+              )
+            })()}
           </CardContent>
         </Card>
 
@@ -452,7 +450,9 @@ export default function CompetitorsPage() {
                 <div className="flex items-center justify-between">
                   <span className="text-xs text-muted-foreground">Avg. Competitor Rating</span>
                   <span className="text-sm font-medium text-foreground">
-                    {(restaurant.competitors.reduce((a, b) => a + b.rating, 0) / restaurant.competitors.length).toFixed(1)}
+                    {baseCompetitors.length
+                      ? (baseCompetitors.reduce((a, b) => a + b.rating, 0) / baseCompetitors.length).toFixed(1)
+                      : "—"}
                   </span>
                 </div>
                 <div className="flex items-center justify-between">
@@ -464,31 +464,76 @@ export default function CompetitorsPage() {
                 <div className="flex items-center justify-between">
                   <span className="text-xs text-muted-foreground">Closest Competitor</span>
                   <span className="text-sm font-medium text-foreground">
-                    {Math.min(...restaurant.competitors.map(c => c.distance)).toFixed(1)} km
+                    {baseCompetitors.length
+                      ? `${Math.min(...baseCompetitors.map((c) => c.distance)).toFixed(1)} km`
+                      : "—"}
                   </span>
                 </div>
               </div>
             </div>
           </CardContent>
         </Card>
-      </div>
 
-      {/* Competitor Cards */}
-      <div>
-        <h2 className="text-lg font-semibold text-foreground mb-4">Competitors ({filteredCompetitors.length})</h2>
-        <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          {filteredCompetitors.map((competitor) => (
-            <CompetitorCard
-              key={competitor.name}
-              competitor={competitor}
-              yourRating={restaurant.overallRating}
-              isSelected={selectedCompetitor === competitor.name}
-              onSelect={() => setSelectedCompetitor(
-                selectedCompetitor === competitor.name ? null : competitor.name
-              )}
-            />
-          ))}
-        </div>
+        {/* Groq-identified competitors: strengths + Zomato (below map row) */}
+        {hasGeocodedPins && (
+          <Card className="framework-card lg:col-span-3">
+            <CardHeader className="pb-2">
+              <CardTitle className="text-base font-semibold flex items-center gap-2 flex-wrap">
+                <Sparkles className="w-4 h-4 text-primary" />
+                Groq-identified competitors
+              </CardTitle>
+              <CardDescription className="text-xs">
+                Strengths from AI discovery; Zomato opens a search for this outlet name (refine on Zomato if needed).
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <div className="divide-y divide-border rounded-lg border border-border/60 bg-secondary/20">
+                {filteredCompetitors.map((c, idx) => (
+                  <div
+                    key={`groq-${c.name}-${c.lat}-${c.lng}-${idx}`}
+                    className="flex flex-col gap-3 p-4 sm:flex-row sm:items-start sm:justify-between"
+                  >
+                    <div className="min-w-0 flex-1 space-y-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h3 className="font-medium text-foreground">{c.name}</h3>
+                        <Badge variant="outline" className="text-[10px] font-normal">
+                          {c.distance.toFixed(1)} km
+                        </Badge>
+                      </div>
+                      <div>
+                        <p className="text-xs font-medium text-muted-foreground mb-1.5 flex items-center gap-1">
+                          <Shield className="w-3 h-3 text-emerald-400" />
+                          Strengths
+                        </p>
+                        <ul className="flex flex-wrap gap-1.5 list-none m-0 p-0">
+                          {c.strengths.map((s, i) => (
+                            <li key={i}>
+                              <Badge
+                                variant="outline"
+                                className="text-xs font-normal bg-emerald-500/10 border-emerald-500/30 text-emerald-400"
+                              >
+                                {s}
+                              </Badge>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    </div>
+                    <a
+                      href={c.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex shrink-0 items-center justify-center gap-2 rounded-md border border-border bg-background px-3 py-2 text-sm font-medium text-primary hover:bg-secondary sm:self-center"
+                    >
+                      Open on Zomato
+                      <ExternalLink className="w-3.5 h-3.5" />
+                    </a>
+                  </div>
+                ))}
+              </div>
+            </CardContent>
+          </Card>
+        )}
       </div>
 
       {/* Detailed Comparison */}
@@ -571,9 +616,9 @@ export default function CompetitorsPage() {
               <Card className="framework-card flex items-center justify-center">
                 <CardContent className="text-center py-12">
                   <Target className="w-12 h-12 text-muted-foreground mx-auto mb-4" />
-                  <h3 className="font-medium text-foreground mb-2">Select a Competitor</h3>
+                  <h3 className="font-medium text-foreground mb-2">No competitor to compare</h3>
                   <p className="text-sm text-muted-foreground">
-                    Click on a competitor card above to see detailed comparison
+                    Add competitors via discovery or widen your radius filter.
                   </p>
                 </CardContent>
               </Card>

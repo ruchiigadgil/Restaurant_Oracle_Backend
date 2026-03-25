@@ -39,3 +39,10 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# Twitter / Scweet local state
+twitter-pipeline/scweet_state.db
+twitter-pipeline/scweet-state.db
+twitter-pipeline/*_report.json
+
+cookies.json

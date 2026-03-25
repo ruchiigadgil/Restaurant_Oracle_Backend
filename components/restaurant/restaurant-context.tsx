@@ -100,6 +100,9 @@ export interface RestaurantData {
   name: string
   zomatoUrl: string
   location: string
+  /** WGS84 — map anchor; optional, can come from Zomato scrape latitude/longitude */
+  lat?: number
+  lng?: number
   dateRange: { start: string; end: string }
   overallRating: number
   totalReviews: number
@@ -208,6 +211,8 @@ export function generateMockRestaurantData(
     name,
     zomatoUrl,
     location,
+    lat: 17.4172,
+    lng: 78.4328,
     dateRange,
     overallRating: 4.2 + Math.random() * 0.5,
     totalReviews: Math.floor(1500 + Math.random() * 3000),

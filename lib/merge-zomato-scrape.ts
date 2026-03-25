@@ -1,5 +1,6 @@
 import type { RestaurantData } from "@/components/restaurant/restaurant-context"
 import type { ZomatoScrapeBundle } from "@/lib/zomato-scrape-types"
+import { pickFiniteCoord } from "@/lib/geo"
 
 export function mergeZomatoScrapeIntoRestaurant(
   mock: RestaurantData,
@@ -20,6 +21,9 @@ export function mergeZomatoScrapeIntoRestaurant(
       ? r.ratingCount
       : mock.totalReviews
 
+  const scrapedLat = pickFiniteCoord(r.latitude)
+  const scrapedLng = pickFiniteCoord(r.longitude)
+
   return {
     ...mock,
     name: r.name?.trim() || mock.name,
@@ -28,5 +32,8 @@ export function mergeZomatoScrapeIntoRestaurant(
     overallRating: rating,
     totalReviews: total,
     zomatoScrape: bundle,
+    /** Map / Supabase: prefer JSON-LD geo from Zomato page over mock defaults */
+    lat: scrapedLat !== undefined ? scrapedLat : mock.lat,
+    lng: scrapedLng !== undefined ? scrapedLng : mock.lng,
   }
 }
