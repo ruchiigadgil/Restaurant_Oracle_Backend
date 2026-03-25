@@ -19,7 +19,7 @@ import {
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { ScrollArea } from "@/components/ui/scroll-area"
-import { RestaurantProvider, useRestaurant } from "@/components/restaurant/restaurant-context"
+import { useRestaurant } from "@/components/restaurant/restaurant-context"
 import {
   LayoutDashboard,
   Target,
@@ -217,9 +217,5 @@ function DashboardShell({ children }: { children: ReactNode }) {
 }
 
 export default function DashboardLayout({ children }: { children: ReactNode }) {
-  return (
-    <RestaurantProvider>
-      <DashboardShell>{children}</DashboardShell>
-    </RestaurantProvider>
-  )
+  return <DashboardShell>{children}</DashboardShell>
 }

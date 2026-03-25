@@ -28,7 +28,7 @@ import {
   Users,
   MessageSquare
 } from "lucide-react"
-import { RestaurantProvider, useRestaurant, generateMockRestaurantData } from "@/components/restaurant/restaurant-context"
+import { useRestaurant, generateMockRestaurantData } from "@/components/restaurant/restaurant-context"
 import { mergeZomatoScrapeIntoRestaurant } from "@/lib/merge-zomato-scrape"
 import type { ZomatoScrapePayload } from "@/lib/zomato-scrape-types"
 import { persistZomatoScrapeForSupabase } from "@/lib/zomato-scrape-types"
@@ -546,9 +546,5 @@ function LandingContent() {
 }
 
 export default function Page() {
-  return (
-    <RestaurantProvider>
-      <LandingContent />
-    </RestaurantProvider>
-  )
+  return <LandingContent />
 }

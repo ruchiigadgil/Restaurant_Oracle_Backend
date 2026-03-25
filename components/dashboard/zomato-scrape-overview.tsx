@@ -70,34 +70,51 @@ export function ZomatoScrapeOverview({ bundle }: { bundle: ZomatoScrapeBundle })
   }
 
   const img = firstImage(r.imageUrl)
+  const extractedTitle = (r.name || "").trim() || "Restaurant"
 
   return (
     <div className="space-y-6">
+      <Card className="framework-card border-primary/25 bg-primary/5">
+        <CardContent className="p-6">
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+            <div className="space-y-2 min-w-0">
+              <p className="text-xs font-medium uppercase tracking-wide text-primary">
+                Extracted from Zomato
+              </p>
+              <h2 className="text-2xl sm:text-3xl font-bold text-foreground tracking-tight text-balance">
+                {extractedTitle}
+              </h2>
+              <p className="text-sm text-muted-foreground">
+                {payload.reviews.length} reviews · {payload.menuItems.length} menu items
+                {scrapedAt ? ` · scraped ${new Date(scrapedAt).toLocaleString()}` : ""}
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2 shrink-0">
+              {typeof requestedMaxReviews === "number" && (
+                <Badge variant="secondary" className="text-xs">
+                  Up to {requestedMaxReviews} reviews requested
+                </Badge>
+              )}
+              <Badge variant="default" className="text-xs">
+                {payload.reviews.length} reviews
+              </Badge>
+              <Badge variant="default" className="text-xs">
+                {payload.menuItems.length} menu items
+              </Badge>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
         <div>
-          <h2 className="text-lg font-semibold text-foreground flex items-center gap-2">
+          <h3 className="text-lg font-semibold text-foreground flex items-center gap-2">
             <UtensilsCrossed className="w-5 h-5 text-primary" />
-            Zomato — scraped details
-          </h2>
+            Full scraped details
+          </h3>
           <p className="text-sm text-muted-foreground">
-            Data from the Zomato-Scraper pipeline (restaurant page, reviews, menu).{" "}
-            {scrapedAt && (
-              <span className="text-xs">Scraped {new Date(scrapedAt).toLocaleString()}</span>
-            )}
+            Restaurant page, reviews, and menu from the Zomato-Scraper pipeline.
           </p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          {typeof requestedMaxReviews === "number" && (
-            <Badge variant="secondary" className="text-xs">
-              Requested up to {requestedMaxReviews} reviews
-            </Badge>
-          )}
-          <Badge variant="outline" className="text-xs">
-            {payload.reviews.length} reviews loaded
-          </Badge>
-          <Badge variant="outline" className="text-xs">
-            {payload.menuItems.length} menu items
-          </Badge>
         </div>
       </div>
 
