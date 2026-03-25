@@ -1,8 +1,9 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { useRestaurant, generateMockRestaurantData, type BCGItem } from "@/components/restaurant/restaurant-context"
 import {
@@ -12,7 +13,8 @@ import {
   Trash2,
   TrendingUp,
   MessageSquare,
-  ExternalLink,
+  RefreshCw,
+  Sparkles,
 } from "lucide-react"
 import {
   ScatterChart,
@@ -33,6 +35,7 @@ function BCGQuadrant({
   color,
   bgColor,
   description,
+  salesMetricLabel,
 }: {
   title: string
   icon: React.ElementType
@@ -40,6 +43,8 @@ function BCGQuadrant({
   color: string
   bgColor: string
   description: string
+  /** "sales index" when from Groq, else "mentions" */
+  salesMetricLabel: string
 }) {
   return (
     <Card className="framework-card h-full">
@@ -63,7 +68,7 @@ function BCGQuadrant({
                 <div className="flex items-center justify-between">
                   <span className="font-medium text-foreground">{item.name}</span>
                   <Badge variant="outline" className={`text-xs ${color}`}>
-                    {item.mentions} mentions
+                    {item.mentions} {salesMetricLabel}
                   </Badge>
                 </div>
                 <div className="flex items-center gap-4 text-xs text-muted-foreground">
@@ -93,8 +98,65 @@ function BCGQuadrant({
   )
 }
 
+async function fetchBcgFromGroq(restaurant: {
+  name: string
+  location: string
+  zomatoScrape?: { payload?: { menuItems?: { name?: string | null; category?: string | null; price?: string | null }[] } }
+}): Promise<{ items: BCGItem[]; note: string | null }> {
+  const menuItems =
+    restaurant.zomatoScrape?.payload?.menuItems?.map((m) => ({
+      name: String(m?.name ?? "").trim(),
+      category: m?.category ?? null,
+      price: m?.price ?? null,
+    })).filter((m) => m.name.length > 0) ?? []
+
+  const res = await fetch("/api/bcg/analyze", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      restaurantName: restaurant.name,
+      location: restaurant.location,
+      menuItems: menuItems.length > 0 ? menuItems : undefined,
+    }),
+  })
+  const data = (await res.json()) as {
+    ok?: boolean
+    items?: BCGItem[]
+    error?: string
+    note?: string
+  }
+  if (!res.ok || !data.ok || !Array.isArray(data.items)) {
+    throw new Error(data.error || "BCG analysis failed")
+  }
+  return { items: data.items, note: data.note || null }
+}
+
 export default function BCGPage() {
   const { restaurant, setRestaurant } = useRestaurant()
+  const restaurantRef = useRef(restaurant)
+  restaurantRef.current = restaurant
+  const [groqMatrix, setGroqMatrix] = useState<BCGItem[] | null>(null)
+  const [groqLoading, setGroqLoading] = useState(false)
+  const [groqError, setGroqError] = useState<string | null>(null)
+  const [groqNote, setGroqNote] = useState<string | null>(null)
+
+  const runGroqBcg = useCallback(async () => {
+    const r = restaurantRef.current
+    if (!r) return
+    setGroqLoading(true)
+    setGroqError(null)
+    setGroqNote(null)
+    try {
+      const { items, note } = await fetchBcgFromGroq(r)
+      setGroqMatrix(items)
+      setGroqNote(note)
+    } catch (e) {
+      setGroqError(e instanceof Error ? e.message : "BCG analysis failed")
+      setGroqMatrix(null)
+    } finally {
+      setGroqLoading(false)
+    }
+  }, [])
 
   useEffect(() => {
     if (!restaurant) {
@@ -111,6 +173,15 @@ export default function BCGPage() {
     }
   }, [restaurant, setRestaurant])
 
+  useEffect(() => {
+    if (!restaurant) return
+    void runGroqBcg()
+  }, [restaurant?.name, restaurant?.location, restaurant?.zomatoScrape?.scrapedAt, runGroqBcg])
+
+  const matrix = useMemo(() => groqMatrix ?? restaurant?.bcgMatrix ?? [], [groqMatrix, restaurant?.bcgMatrix])
+  const fromGroq = groqMatrix !== null && groqMatrix.length > 0
+  const metricLabel = fromGroq ? "sales index" : "mentions"
+
   if (!restaurant) {
     return (
       <div className="flex items-center justify-center h-[calc(100vh-56px)]">
@@ -119,12 +190,12 @@ export default function BCGPage() {
     )
   }
 
-  const stars = restaurant.bcgMatrix.filter(i => i.category === 'star')
-  const cashCows = restaurant.bcgMatrix.filter(i => i.category === 'cashCow')
-  const questionMarks = restaurant.bcgMatrix.filter(i => i.category === 'questionMark')
-  const dogs = restaurant.bcgMatrix.filter(i => i.category === 'dog')
+  const stars = matrix.filter((i) => i.category === "star").slice(0, 3)
+  const cashCows = matrix.filter((i) => i.category === "cashCow").slice(0, 3)
+  const questionMarks = matrix.filter((i) => i.category === "questionMark").slice(0, 3)
+  const dogs = matrix.filter((i) => i.category === "dog").slice(0, 3)
 
-  const scatterData = restaurant.bcgMatrix.map(item => ({
+  const scatterData = matrix.map((item) => ({
     x: item.marketShare,
     y: item.growth,
     z: item.mentions,
@@ -144,19 +215,41 @@ export default function BCGPage() {
       <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-foreground">BCG Matrix</h1>
-          <p className="text-muted-foreground">Menu item categorization based on mentions, growth rate, and market share</p>
+          <p className="text-muted-foreground">
+            Top 3 menu items per quadrant by estimated sales (Groq). Bubble size reflects sales index; axes use growth vs
+            share.
+          </p>
+          {groqNote && (
+            <p className="text-xs text-amber-600 dark:text-amber-400 mt-1">{groqNote}</p>
+          )}
         </div>
-        <Badge variant="outline" className="w-fit">
-          {restaurant.bcgMatrix.length} Menu Items Analyzed
-        </Badge>
+        <div className="flex flex-wrap items-center gap-2">
+          <Badge variant="outline" className="w-fit gap-1">
+            <Sparkles className="w-3 h-3" />
+            {fromGroq ? "Groq menu + sales" : "Sample data"}
+          </Badge>
+          <Badge variant="secondary" className="w-fit">
+            {matrix.length} items
+          </Badge>
+          <Button type="button" variant="outline" size="sm" disabled={groqLoading} onClick={() => void runGroqBcg()}>
+            <RefreshCw className={`w-3.5 h-3.5 mr-1.5 ${groqLoading ? "animate-spin" : ""}`} />
+            Refresh AI
+          </Button>
+        </div>
       </div>
+      {groqError && (
+        <p className="text-sm text-destructive">
+          {groqError} — showing embedded sample matrix until analysis succeeds.
+        </p>
+      )}
 
       {/* Scatter Plot */}
       <Card className="framework-card">
         <CardHeader>
           <CardTitle className="text-sm font-medium">Growth-Share Matrix</CardTitle>
           <CardDescription className="text-xs">
-            X-axis: Market Share (%) | Y-axis: Growth Rate (%) | Bubble size: Mentions
+            X-axis: Market Share (%) | Y-axis: Growth Rate (%) | Bubble size: {fromGroq ? "Sales index" : "Mentions"}
+            {groqLoading ? " · loading…" : ""}
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -238,7 +331,8 @@ export default function BCGPage() {
           items={stars}
           color="text-amber-400"
           bgColor="bg-amber-500/20"
-          description="High growth, high market share - invest to maintain"
+          description="High growth, high market share — top 3 by sales"
+          salesMetricLabel={metricLabel}
         />
         <BCGQuadrant
           title="Cash Cows"
@@ -246,7 +340,8 @@ export default function BCGPage() {
           items={cashCows}
           color="text-emerald-400"
           bgColor="bg-emerald-500/20"
-          description="Low growth, high market share - maintain & harvest"
+          description="Low growth, high share — top 3 by sales"
+          salesMetricLabel={metricLabel}
         />
         <BCGQuadrant
           title="Question Marks"
@@ -254,7 +349,8 @@ export default function BCGPage() {
           items={questionMarks}
           color="text-purple-400"
           bgColor="bg-purple-500/20"
-          description="High growth, low market share - invest or divest"
+          description="High growth, low share — top 3 by sales"
+          salesMetricLabel={metricLabel}
         />
         <BCGQuadrant
           title="Dogs"
@@ -262,7 +358,8 @@ export default function BCGPage() {
           items={dogs}
           color="text-gray-400"
           bgColor="bg-gray-500/20"
-          description="Low growth, low market share - consider removing"
+          description="Low growth, low share — top 3 by sales"
+          salesMetricLabel={metricLabel}
         />
       </div>
 
