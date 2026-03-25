@@ -1,7 +1,6 @@
 "use client"
 
 import { useEffect } from "react"
-import { useRouter } from "next/navigation"
 import Link from "next/link"
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
@@ -9,6 +8,7 @@ import { Button } from "@/components/ui/button"
 import { Progress } from "@/components/ui/progress"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { useRestaurant, generateMockRestaurantData, type SourcedInsight, type SourceConfidence } from "@/components/restaurant/restaurant-context"
+import { ZomatoScrapeOverview } from "@/components/dashboard/zomato-scrape-overview"
 import {
   TrendingUp,
   TrendingDown,
@@ -198,7 +198,6 @@ function FrameworkPreviewCard({
 }
 
 export default function DashboardPage() {
-  const router = useRouter()
   const { restaurant, setRestaurant } = useRestaurant()
 
   // If no restaurant data, generate mock data for demo
@@ -264,6 +263,53 @@ export default function DashboardPage() {
               View Actions
             </Link>
           </Button>
+        </div>
+      </div>
+
+      {restaurant.zomatoScrape && (
+        <ZomatoScrapeOverview bundle={restaurant.zomatoScrape} />
+      )}
+
+      {/* SWOT Analysis — after live Zomato data when present */}
+      <div>
+        <div className="flex items-center justify-between mb-4">
+          <div>
+            <h2 className="text-lg font-semibold text-foreground">SWOT Analysis</h2>
+            <p className="text-sm text-muted-foreground">Real-time strategic assessment from all data sources</p>
+          </div>
+          <Badge variant="outline" className="text-xs">
+            {restaurant.swot.strengths.length + restaurant.swot.weaknesses.length + restaurant.swot.opportunities.length + restaurant.swot.threats.length} Insights
+          </Badge>
+        </div>
+        <div className="grid md:grid-cols-2 gap-4">
+          <SWOTQuadrant 
+            title="Strengths" 
+            icon={Shield} 
+            insights={restaurant.swot.strengths} 
+            type="strength"
+            color="bg-emerald-500/20"
+          />
+          <SWOTQuadrant 
+            title="Weaknesses" 
+            icon={AlertTriangle} 
+            insights={restaurant.swot.weaknesses} 
+            type="weakness"
+            color="bg-red-500/20"
+          />
+          <SWOTQuadrant 
+            title="Opportunities" 
+            icon={Lightbulb} 
+            insights={restaurant.swot.opportunities} 
+            type="opportunity"
+            color="bg-blue-500/20"
+          />
+          <SWOTQuadrant 
+            title="Threats" 
+            icon={Target} 
+            insights={restaurant.swot.threats} 
+            type="threat"
+            color="bg-amber-500/20"
+          />
         </div>
       </div>
 
@@ -382,49 +428,6 @@ export default function DashboardPage() {
             </div>
           </CardContent>
         </Card>
-      </div>
-
-      {/* SWOT Analysis */}
-      <div>
-        <div className="flex items-center justify-between mb-4">
-          <div>
-            <h2 className="text-lg font-semibold text-foreground">SWOT Analysis</h2>
-            <p className="text-sm text-muted-foreground">Real-time strategic assessment from all data sources</p>
-          </div>
-          <Badge variant="outline" className="text-xs">
-            {restaurant.swot.strengths.length + restaurant.swot.weaknesses.length + restaurant.swot.opportunities.length + restaurant.swot.threats.length} Insights
-          </Badge>
-        </div>
-        <div className="grid md:grid-cols-2 gap-4">
-          <SWOTQuadrant 
-            title="Strengths" 
-            icon={Shield} 
-            insights={restaurant.swot.strengths} 
-            type="strength"
-            color="bg-emerald-500/20"
-          />
-          <SWOTQuadrant 
-            title="Weaknesses" 
-            icon={AlertTriangle} 
-            insights={restaurant.swot.weaknesses} 
-            type="weakness"
-            color="bg-red-500/20"
-          />
-          <SWOTQuadrant 
-            title="Opportunities" 
-            icon={Lightbulb} 
-            insights={restaurant.swot.opportunities} 
-            type="opportunity"
-            color="bg-blue-500/20"
-          />
-          <SWOTQuadrant 
-            title="Threats" 
-            icon={Target} 
-            insights={restaurant.swot.threats} 
-            type="threat"
-            color="bg-amber-500/20"
-          />
-        </div>
       </div>
 
       {/* Other Frameworks Preview */}

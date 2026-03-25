@@ -1,6 +1,7 @@
 "use client"
 
 import { createContext, useContext, useState, type ReactNode } from "react"
+import type { ZomatoScrapeBundle } from "@/lib/zomato-scrape-types"
 
 // Types for restaurant data
 export type SourceConfidence = "high" | "medium" | "low"
@@ -102,6 +103,8 @@ export interface RestaurantData {
   dateRange: { start: string; end: string }
   overallRating: number
   totalReviews: number
+  /** Live Zomato scrape (menu, reviews, structured fields) for Supabase sync */
+  zomatoScrape?: ZomatoScrapeBundle
   sentimentScore: number
   sentimentTrends: SentimentTrend[]
   swot: SWOTData

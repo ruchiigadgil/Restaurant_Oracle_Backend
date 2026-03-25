@@ -29,6 +29,10 @@ import {
   MessageSquare
 } from "lucide-react"
 import { RestaurantProvider, useRestaurant, generateMockRestaurantData } from "@/components/restaurant/restaurant-context"
+import { mergeZomatoScrapeIntoRestaurant } from "@/lib/merge-zomato-scrape"
+import type { ZomatoScrapePayload } from "@/lib/zomato-scrape-types"
+import { persistZomatoScrapeForSupabase } from "@/lib/zomato-scrape-types"
+import { toast } from "sonner"
 
 function LandingContent() {
   const router = useRouter()
@@ -41,6 +45,7 @@ function LandingContent() {
     startDate: "",
     endDate: "",
   })
+  const [maxReviews, setMaxReviews] = useState(50)
 
   const handleInputChange = (field: string, value: string) => {
     setFormData(prev => ({ ...prev, [field]: value }))
@@ -54,31 +59,92 @@ function LandingContent() {
     setIsLoading(true)
     setAnalysisProgress(0)
 
-    // Simulate analysis progress
+    const dateRange = {
+      start:
+        formData.startDate ||
+        new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().split("T")[0],
+      end: formData.endDate || new Date().toISOString().split("T")[0],
+    }
+
+    setAnalysisProgress(8)
+    let scrapePayload: ZomatoScrapePayload | null = null
+    try {
+      const res = await fetch("/api/scrape/zomato", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          url: formData.zomatoUrl.trim(),
+          maxReviews: Math.min(200, Math.max(1, Number(maxReviews) || 50)),
+          sort: "popular",
+          includeMenu: true,
+          includeReviews: true,
+        }),
+      })
+      const raw = (await res.json()) as ZomatoScrapePayload & { error?: string }
+      if (res.ok && raw && raw.restaurant) {
+        scrapePayload = {
+          ok: Boolean(raw.ok),
+          restaurant: raw.restaurant,
+          reviews: Array.isArray(raw.reviews) ? raw.reviews : [],
+          menuItems: Array.isArray(raw.menuItems) ? raw.menuItems : [],
+          errors: raw.errors && typeof raw.errors === "object" ? raw.errors : {},
+        }
+        persistZomatoScrapeForSupabase(scrapePayload)
+        const errKeys = Object.keys(scrapePayload.errors)
+        if (errKeys.length) {
+          toast.message("Zomato scrape partially completed", {
+            description: errKeys.map((k) => `${k}: ${scrapePayload!.errors[k]}`).join(" · "),
+          })
+        } else {
+          toast.success("Zomato data scraped", {
+            description: `${scrapePayload.reviews.length} reviews · ${scrapePayload.menuItems.length} menu rows`,
+          })
+        }
+      } else {
+        toast.warning("Zomato scraper unavailable — using demo data", {
+          description: raw?.error || res.statusText || "Check Python and Zomato-Scraper/requirements.txt",
+        })
+      }
+    } catch (e) {
+      toast.warning("Could not reach scrape API — using demo data", {
+        description: e instanceof Error ? e.message : String(e),
+      })
+    }
+
     const progressSteps = [
-      { progress: 10, label: "Connecting to data sources..." },
-      { progress: 25, label: "Scraping Zomato reviews..." },
-      { progress: 40, label: "Analyzing Google Maps data..." },
-      { progress: 55, label: "Processing social media mentions..." },
-      { progress: 70, label: "Running sentiment analysis..." },
-      { progress: 85, label: "Generating strategic frameworks..." },
+      { progress: 25, label: "Connecting to data sources..." },
+      { progress: 40, label: "Scraping Zomato reviews..." },
+      { progress: 55, label: "Analyzing Google Maps data..." },
+      { progress: 65, label: "Processing social media mentions..." },
+      { progress: 78, label: "Running sentiment analysis..." },
+      { progress: 90, label: "Generating strategic frameworks..." },
       { progress: 100, label: "Finalizing insights..." },
     ]
 
     for (const step of progressSteps) {
-      await new Promise(resolve => setTimeout(resolve, 500))
+      await new Promise((resolve) => setTimeout(resolve, 420))
       setAnalysisProgress(step.progress)
     }
 
-    // Generate mock data
-    const data = generateMockRestaurantData(
+    const mock = generateMockRestaurantData(
       formData.restaurantName,
       formData.zomatoUrl,
       formData.location,
-      { start: formData.startDate || new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0], end: formData.endDate || new Date().toISOString().split('T')[0] }
+      dateRange
     )
 
-    setRestaurant(data)
+    if (scrapePayload) {
+      const bundle = {
+        scrapedAt: new Date().toISOString(),
+        payload: scrapePayload,
+        userLocation: formData.location.trim(),
+        requestedMaxReviews: Math.min(200, Math.max(1, Number(maxReviews) || 50)),
+      }
+      setRestaurant(mergeZomatoScrapeIntoRestaurant(mock, bundle))
+    } else {
+      setRestaurant(mock)
+    }
+
     setIsLoading(false)
     router.push("/dashboard")
   }
@@ -247,6 +313,25 @@ function LandingContent() {
                           onChange={(e) => handleInputChange("location", e.target.value)}
                           className="bg-background/50 border-border focus:border-primary"
                         />
+                      </div>
+
+                      {/* Max reviews (Zomato) */}
+                      <div className="space-y-2">
+                        <label className="text-sm font-medium text-foreground flex items-center gap-2">
+                          <MessageSquare className="w-4 h-4 text-muted-foreground" />
+                          Max Zomato reviews to scrape
+                        </label>
+                        <Input
+                          type="number"
+                          min={1}
+                          max={200}
+                          value={maxReviews}
+                          onChange={(e) => setMaxReviews(Number(e.target.value) || 50)}
+                          className="bg-background/50 border-border focus:border-primary"
+                        />
+                        <p className="text-xs text-muted-foreground">
+                          Fewer reviews finish faster. Menu and restaurant info are included when the scraper runs.
+                        </p>
                       </div>
 
                       {/* Date Range */}
