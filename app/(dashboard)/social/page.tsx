@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
@@ -38,6 +38,7 @@ import {
   Share2,
   Eye,
 } from "lucide-react"
+import { useRestaurant } from "@/components/restaurant/restaurant-context"
 
 interface Review {
   id: string
@@ -56,7 +57,7 @@ interface Review {
 
 interface SocialMention {
   id: string
-  platform: "instagram" | "twitter" | "reddit"
+  platform: "instagram" | "twitter" | "reddit" | "discord" | "google"
   author: string
   handle: string
   date: string
@@ -77,6 +78,7 @@ const platformColors = {
   instagram: "bg-pink-500/10 text-pink-600 border-pink-500/20",
   twitter: "bg-sky-500/10 text-sky-600 border-sky-500/20",
   reddit: "bg-orange-600/10 text-orange-700 border-orange-600/20",
+  discord: "bg-indigo-500/10 text-indigo-600 border-indigo-500/20",
 }
 
 const sentimentColors = {
@@ -95,10 +97,49 @@ const platformIcons = {
 }
 
 export default function SocialPage() {
+  const { restaurant } = useRestaurant()
   const [activeTab, setActiveTab] = useState("reviews")
   const [searchQuery, setSearchQuery] = useState("")
   const [selectedPlatform, setSelectedPlatform] = useState<string>("all")
   const [selectedSentiment, setSelectedSentiment] = useState<string>("all")
+  const [liveLoading, setLiveLoading] = useState(false)
+  const [liveSummary, setLiveSummary] = useState<string>("")
+  const [liveReviews, setLiveReviews] = useState<Review[]>([])
+  const [liveMentions, setLiveMentions] = useState<SocialMention[]>([])
+  const [liveTopics, setLiveTopics] = useState<Array<{ topic: string; mentions: number; trend: string; change: number }>>([])
+  const [ragQuery, setRagQuery] = useState("")
+  const [ragLoading, setRagLoading] = useState(false)
+  const [ragResults, setRagResults] = useState<Array<{
+    id: string
+    restaurant_name: string
+    source: string
+    review_snippet: string
+    sentiment: string
+    category?: string
+    similarity: number
+  }>>([])
+
+  const runRagSearch = async () => {
+    if (!ragQuery.trim()) return
+    setRagLoading(true)
+    try {
+      const response = await fetch('/api/rag/search', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          query: ragQuery.trim(),
+          topK: 8,
+          useHybrid: true,
+        }),
+      })
+      const data = await response.json()
+      setRagResults(Array.isArray(data?.results) ? data.results : [])
+    } catch {
+      setRagResults([])
+    } finally {
+      setRagLoading(false)
+    }
+  }
 
   const reviews: Review[] = [
     {
@@ -242,13 +283,62 @@ export default function SocialPage() {
     { topic: "staff", mentions: 17, trend: "up", change: 12 },
   ]
 
-  const filteredReviews = reviews.filter(review => {
+  useEffect(() => {
+    const restaurantName = restaurant?.name?.trim()
+    if (!restaurantName) return
+
+    const load = async () => {
+      setLiveLoading(true)
+      try {
+        const res = await fetch('/api/social/insights', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ restaurantName }),
+        })
+        const data = await res.json()
+        if (res.ok && data?.ok) {
+          setLiveSummary(typeof data.summary === 'string' ? data.summary : '')
+          setLiveReviews(Array.isArray(data.reviews) ? data.reviews : [])
+          setLiveMentions(Array.isArray(data.socialMentions) ? data.socialMentions : [])
+          setLiveTopics(Array.isArray(data.trendingTopics) ? data.trendingTopics : [])
+        }
+      } catch {
+        // Keep fallback mock data in UI.
+      } finally {
+        setLiveLoading(false)
+      }
+    }
+
+    void load()
+  }, [restaurant?.name])
+
+  const displayedReviews = liveReviews.length > 0 ? liveReviews : reviews
+  const displayedMentions = liveMentions.length > 0 ? liveMentions : socialMentions
+  const displayedTopics = liveTopics.length > 0 ? liveTopics : trendingTopics
+
+  const filteredReviews = displayedReviews.filter(review => {
     const matchesSearch = review.content.toLowerCase().includes(searchQuery.toLowerCase()) ||
                          review.author.toLowerCase().includes(searchQuery.toLowerCase())
     const matchesPlatform = selectedPlatform === "all" || review.platform === selectedPlatform
     const matchesSentiment = selectedSentiment === "all" || review.sentiment === selectedSentiment
     return matchesSearch && matchesPlatform && matchesSentiment
   })
+
+  const avgRating = displayedReviews.length
+    ? (
+        displayedReviews
+          .map((r) => r.rating || 0)
+          .filter((r) => r > 0)
+          .reduce((a, b) => a + b, 0) / Math.max(1, displayedReviews.filter((r) => (r.rating || 0) > 0).length)
+      ).toFixed(1)
+    : "0.0"
+  const positivePct = displayedReviews.length
+    ? Math.round((displayedReviews.filter((r) => r.sentiment === "positive").length / displayedReviews.length) * 100)
+    : 0
+  const negativePct = displayedReviews.length
+    ? Math.round((displayedReviews.filter((r) => r.sentiment === "negative").length / displayedReviews.length) * 100)
+    : 0
+  const totalReach = displayedMentions.reduce((sum, m) => sum + (m.reach || 0), 0)
 
   const renderStars = (rating: number) => {
     return (
@@ -283,11 +373,19 @@ export default function SocialPage() {
             Real-time monitoring of reviews and social mentions across all platforms
           </p>
         </div>
-        <Button size="sm" className="bg-primary">
+        <Button size="sm" className="bg-primary" disabled={liveLoading}>
           <RefreshCw className="mr-2 h-4 w-4" />
-          Sync All Platforms
+          {liveLoading ? "Syncing..." : "Sync All Platforms"}
         </Button>
       </div>
+
+      {liveSummary && (
+        <Card>
+          <CardContent className="p-4">
+            <p className="text-sm text-muted-foreground">{liveSummary}</p>
+          </CardContent>
+        </Card>
+      )}
 
       {/* Stats Overview */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
@@ -298,7 +396,7 @@ export default function SocialPage() {
                 <Star className="h-5 w-5 text-yellow-500" />
               </div>
               <div>
-                <p className="text-2xl font-bold">4.2</p>
+                <p className="text-2xl font-bold">{avgRating}</p>
                 <p className="text-xs text-muted-foreground">Avg Rating</p>
               </div>
             </div>
@@ -312,7 +410,7 @@ export default function SocialPage() {
                 <ThumbsUp className="h-5 w-5 text-green-500" />
               </div>
               <div>
-                <p className="text-2xl font-bold">68%</p>
+                <p className="text-2xl font-bold">{positivePct}%</p>
                 <p className="text-xs text-muted-foreground">Positive</p>
               </div>
             </div>
@@ -326,7 +424,7 @@ export default function SocialPage() {
                 <ThumbsDown className="h-5 w-5 text-red-500" />
               </div>
               <div>
-                <p className="text-2xl font-bold">18%</p>
+                <p className="text-2xl font-bold">{negativePct}%</p>
                 <p className="text-xs text-muted-foreground">Negative</p>
               </div>
             </div>
@@ -340,7 +438,7 @@ export default function SocialPage() {
                 <MessageSquare className="h-5 w-5 text-blue-500" />
               </div>
               <div>
-                <p className="text-2xl font-bold">156</p>
+                <p className="text-2xl font-bold">{displayedReviews.length}</p>
                 <p className="text-xs text-muted-foreground">This Week</p>
               </div>
             </div>
@@ -354,13 +452,57 @@ export default function SocialPage() {
                 <Eye className="h-5 w-5 text-purple-500" />
               </div>
               <div>
-                <p className="text-2xl font-bold">215K</p>
+                <p className="text-2xl font-bold">{Math.round(totalReach / 1000)}K</p>
                 <p className="text-xs text-muted-foreground">Reach</p>
               </div>
             </div>
           </CardContent>
         </Card>
       </div>
+
+      <Card>
+        <CardHeader className="pb-3">
+          <CardTitle className="flex items-center gap-2 text-base">
+            <Search className="h-4 w-4" />
+            Vector RAG Query
+          </CardTitle>
+          <CardDescription>Query vectorized social_unified data directly from frontend</CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <Input
+              value={ragQuery}
+              onChange={(e) => setRagQuery(e.target.value)}
+              placeholder="Try: service complaints, coffee quality, ambiance"
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  void runRagSearch()
+                }
+              }}
+            />
+            <Button onClick={() => void runRagSearch()} disabled={ragLoading || !ragQuery.trim()}>
+              {ragLoading ? 'Searching...' : 'Search'}
+            </Button>
+          </div>
+          {ragResults.length > 0 && (
+            <div className="space-y-2">
+              {ragResults.map((item) => (
+                <div key={item.id} className="rounded-lg border p-3">
+                  <div className="mb-1 flex items-center justify-between gap-2 text-xs text-muted-foreground">
+                    <span>{item.source}</span>
+                    <span>Similarity: {(item.similarity * 100).toFixed(0)}%</span>
+                  </div>
+                  <p className="text-sm text-foreground">{item.review_snippet}</p>
+                  <div className="mt-2 flex gap-2">
+                    <Badge variant="outline">{item.sentiment}</Badge>
+                    {item.category && <Badge variant="outline">{item.category}</Badge>}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </CardContent>
+      </Card>
 
       <div className="grid gap-6 lg:grid-cols-4">
         {/* Main Content */}
@@ -535,13 +677,13 @@ export default function SocialPage() {
 
             {/* Social Mentions Tab */}
             <TabsContent value="social" className="space-y-4">
-              {socialMentions.map((mention) => (
+              {displayedMentions.map((mention) => (
                 <Card key={mention.id} className="transition-all hover:shadow-md">
                   <CardContent className="p-4 sm:p-5">
                     <div className="space-y-3">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="flex items-center gap-3">
-                          <div className="flex h-10 w-10 items-center justify-center rounded-full bg-gradient-to-br from-pink-500 to-purple-500 text-sm font-medium text-white">
+                          <div className="flex h-10 w-10 items-center justify-center rounded-full bg-linear-to-br from-pink-500 to-purple-500 text-sm font-medium text-white">
                             {mention.author.split(' ').map(n => n[0]).join('')}
                           </div>
                           <div>
@@ -606,7 +748,7 @@ export default function SocialPage() {
               <CardDescription>Most mentioned keywords this week</CardDescription>
             </CardHeader>
             <CardContent className="space-y-3">
-              {trendingTopics.map((topic, i) => (
+              {displayedTopics.map((topic, i) => (
                 <div
                   key={topic.topic}
                   className="flex items-center justify-between rounded-lg border p-3 transition-colors hover:bg-muted/50"

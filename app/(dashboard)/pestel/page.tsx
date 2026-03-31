@@ -1,10 +1,9 @@
 "use client"
 
-import { useEffect } from "react"
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { ScrollArea } from "@/components/ui/scroll-area"
-import { useRestaurant, generateMockRestaurantData, type SourcedInsight, type SourceConfidence } from "@/components/restaurant/restaurant-context"
+import { useRestaurant, type SourcedInsight, type SourceConfidence } from "@/components/restaurant/restaurant-context"
 import {
   Building,
   DollarSign,
@@ -115,30 +114,27 @@ function PESTELCategory({
 }
 
 export default function PESTELPage() {
-  const { restaurant, setRestaurant } = useRestaurant()
-
-  useEffect(() => {
-    if (!restaurant) {
-      const mockData = generateMockRestaurantData(
-        "Paradise Biryani",
-        "https://zomato.com/paradise-biryani",
-        "Hyderabad, India",
-        { 
-          start: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0], 
-          end: new Date().toISOString().split('T')[0] 
-        }
-      )
-      setRestaurant(mockData)
-    }
-  }, [restaurant, setRestaurant])
+  const { restaurant } = useRestaurant()
 
   if (!restaurant) {
     return (
-      <div className="flex items-center justify-center h-[calc(100vh-56px)]">
-        <div className="w-12 h-12 border-4 border-primary/30 border-t-primary rounded-full animate-spin" />
+      <div className="flex items-center justify-center h-[calc(100vh-56px)] px-6">
+        <Card className="framework-card max-w-xl w-full">
+          <CardHeader>
+            <CardTitle className="text-base">No analysis context loaded</CardTitle>
+            <CardDescription>
+              Run Generate Insights first so this page can render Groq + Vector DB analysis.
+            </CardDescription>
+          </CardHeader>
+        </Card>
       </div>
     )
   }
+
+  const favorableSummary =
+    restaurant.pestelSummary.favorable || "No favorable signal available yet."
+  const watchSummary =
+    restaurant.pestelSummary.watch || "No watch signal available yet."
 
   const chartData = [
     { name: 'Political', value: restaurant.pestel.political.length, fill: '#ef4444' },
@@ -249,13 +245,13 @@ export default function PESTELPage() {
             <div className="p-4 rounded-lg bg-emerald-500/10 border border-emerald-500/20">
               <h4 className="font-medium text-emerald-400 mb-2">Favorable Factors</h4>
               <p className="text-sm text-muted-foreground">
-                Social trends toward health-conscious dining and technological adoption present growth opportunities. Environmental sustainability efforts are resonating with customers.
+                {favorableSummary}
               </p>
             </div>
             <div className="p-4 rounded-lg bg-amber-500/10 border border-amber-500/20">
               <h4 className="font-medium text-amber-400 mb-2">Watch Factors</h4>
               <p className="text-sm text-muted-foreground">
-                Economic pressures from rising costs and regulatory compliance requirements need monitoring. Political factors remain stable but subject to change.
+                {watchSummary}
               </p>
             </div>
           </div>

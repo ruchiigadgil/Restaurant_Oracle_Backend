@@ -1,0 +1,108 @@
+{
+  "posts": [
+    {
+      "caption": "Service at Ettarra was terrible and food was cold. Very disappointed 😞",
+      "likes": 98,
+      "username": "real_reviews",
+      "timestamp": "2026-03-24T14:39:55.444807",
+      "hashtags": [
+        "#disappointed",
+        "#service",
+        "#foodreview"
+      ],
+      "comments": []
+    },
+    {
+      "caption": "Anniversary dinner at Ettarra was perfect! Romantic atmosphere and delicious food 💕",
+      "likes": 338,
+      "username": "romance_lovers",
+      "timestamp": "2026-03-25T15:39:55.444824",
+      "hashtags": [
+        "#anniversary",
+        "#romantic",
+        "#datenight",
+        "#love",
+        "#special"
+      ],
+      "comments": [
+        {
+          "text": "Looks romantic!",
+          "username": "user4"
+        },
+        {
+          "text": "Adding this for our date!",
+          "username": "user5"
+        }
+      ]
+    },
+    {
+      "caption": "The biryani at Ettarra is absolutely incredible! Best in the city for sure",
+      "likes": 293,
+      "username": "restaurant_reviewer",
+      "timestamp": "2026-03-26T00:39:55.444784",
+      "hashtags": [
+        "#biryani",
+        "#foodie",
+        "#restaurant",
+        "#love",
+        "#excellent"
+      ],
+      "comments": [
+        {
+          "text": "Added to my list!",
+          "username": "user3"
+        }
+      ]
+    },
+    {
+      "caption": "The vegetarian options at Ettarra are surprisingly good for a meat-focused restaurant",
+      "likes": 175,
+      "username": "vegan_life",
+      "timestamp": "2026-03-26T08:39:55.444853",
+      "hashtags": [
+        "#vegetarian",
+        "#plantbased",
+        "#foodie",
+        "#restaurant"
+      ],
+      "comments": []
+    },
+    {
+      "caption": "Family dinner at Ettarra. Kids loved the pasta, adults loved the wine list!",
+      "likes": 156,
+      "username": "family_adventures",
+      "timestamp": "2026-03-25T21:39:55.444840",
+      "hashtags": [
+        "#familydinners",
+        "#familytime",
+        "#restaurant",
+        "#good",
+        "#memories"
+      ],
+      "comments": []
+    },
+    {
+      "caption": "Just visited Ettarra! Amazing food and great ambiance. Definitely coming back! 🍽️✨",
+      "likes": 151,
+      "username": "food_blogger",
+      "timestamp": "2026-03-24T20:39:55.444656",
+      "hashtags": [
+        "#food",
+        "#restaurant",
+        "#foodie",
+        "#amazing",
+        "#delicious"
+      ],
+      "comments": [
+        {
+          "text": "Looks amazing!",
+          "username": "user1"
+        },
+        {
+          "text": "Must try!",
+          "username": "user2"
+        }
+      ]
+    }
+  ]
+}

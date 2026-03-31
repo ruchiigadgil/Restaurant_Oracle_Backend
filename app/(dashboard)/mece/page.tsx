@@ -1,11 +1,10 @@
 "use client"
 
-import { useEffect } from "react"
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Progress } from "@/components/ui/progress"
 import { ScrollArea } from "@/components/ui/scroll-area"
-import { useRestaurant, generateMockRestaurantData, type SourcedInsight, type SourceConfidence, type MECECategory } from "@/components/restaurant/restaurant-context"
+import { useRestaurant, type SourceConfidence, type MECECategory } from "@/components/restaurant/restaurant-context"
 import {
   AlertCircle,
   ExternalLink,
@@ -94,27 +93,19 @@ function MECECategoryCard({
 }
 
 export default function MECEPage() {
-  const { restaurant, setRestaurant } = useRestaurant()
-
-  useEffect(() => {
-    if (!restaurant) {
-      const mockData = generateMockRestaurantData(
-        "Paradise Biryani",
-        "https://zomato.com/paradise-biryani",
-        "Hyderabad, India",
-        { 
-          start: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0], 
-          end: new Date().toISOString().split('T')[0] 
-        }
-      )
-      setRestaurant(mockData)
-    }
-  }, [restaurant, setRestaurant])
+  const { restaurant } = useRestaurant()
 
   if (!restaurant) {
     return (
-      <div className="flex items-center justify-center h-[calc(100vh-56px)]">
-        <div className="w-12 h-12 border-4 border-primary/30 border-t-primary rounded-full animate-spin" />
+      <div className="flex items-center justify-center h-[calc(100vh-56px)] px-6">
+        <Card className="framework-card max-w-xl w-full">
+          <CardHeader>
+            <CardTitle className="text-base">No analysis context loaded</CardTitle>
+            <CardDescription>
+              Run Generate Insights first so this page can render Groq + Vector DB analysis.
+            </CardDescription>
+          </CardHeader>
+        </Card>
       </div>
     )
   }
@@ -134,9 +125,9 @@ export default function MECEPage() {
     fill: COLORS[idx % COLORS.length],
   }))
 
-  // Check MECE compliance
-  const isMutuallyExclusive = true // In real app, would verify no overlap
-  const isCollectivelyExhaustive = totalComplaints > 100 // Simplified check
+  // Consume MECE compliance evaluated by Groq from vector evidence
+  const isMutuallyExclusive = restaurant.meceCompliance.mutuallyExclusive
+  const isCollectivelyExhaustive = restaurant.meceCompliance.collectivelyExhaustive
 
   return (
     <div className="p-6 space-y-6">

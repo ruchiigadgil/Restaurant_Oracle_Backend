@@ -1,10 +1,9 @@
 "use client"
 
-import { useEffect } from "react"
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { ScrollArea } from "@/components/ui/scroll-area"
-import { useRestaurant, generateMockRestaurantData, type SourcedInsight, type SourceConfidence } from "@/components/restaurant/restaurant-context"
+import { useRestaurant, type SourcedInsight, type SourceConfidence } from "@/components/restaurant/restaurant-context"
 import {
   Target,
   Package,
@@ -128,30 +127,39 @@ function AnsoffQuadrant({
 }
 
 export default function AnsoffPage() {
-  const { restaurant, setRestaurant } = useRestaurant()
-
-  useEffect(() => {
-    if (!restaurant) {
-      const mockData = generateMockRestaurantData(
-        "Paradise Biryani",
-        "https://zomato.com/paradise-biryani",
-        "Hyderabad, India",
-        { 
-          start: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0], 
-          end: new Date().toISOString().split('T')[0] 
-        }
-      )
-      setRestaurant(mockData)
-    }
-  }, [restaurant, setRestaurant])
+  const { restaurant } = useRestaurant()
 
   if (!restaurant) {
     return (
-      <div className="flex items-center justify-center h-[calc(100vh-56px)]">
-        <div className="w-12 h-12 border-4 border-primary/30 border-t-primary rounded-full animate-spin" />
+      <div className="flex items-center justify-center h-[calc(100vh-56px)] px-6">
+        <Card className="framework-card max-w-xl w-full">
+          <CardHeader>
+            <CardTitle className="text-base">No analysis context loaded</CardTitle>
+            <CardDescription>
+              Run Generate Insights first so this page can render Groq + Vector DB analysis.
+            </CardDescription>
+          </CardHeader>
+        </Card>
       </div>
     )
   }
+
+  const penetrationStrategies = restaurant.ansoffMeta.strategyCards.penetration
+  const productDevStrategies = restaurant.ansoffMeta.strategyCards.productDev
+  const marketDevStrategies = restaurant.ansoffMeta.strategyCards.marketDev
+  const diversificationStrategies = restaurant.ansoffMeta.strategyCards.diversification
+
+  const selectedRecommendationLabel =
+    restaurant.ansoff.recommendation === "penetration"
+      ? "Market Penetration"
+      : restaurant.ansoff.recommendation === "productDev"
+      ? "Product Development"
+      : restaurant.ansoff.recommendation === "marketDev"
+      ? "Market Development"
+      : "Diversification"
+
+  const recommendationRationale =
+    restaurant.ansoffMeta.rationale || "No dynamic rationale available yet."
 
   return (
     <div className="p-6 space-y-6">
@@ -227,10 +235,7 @@ export default function AnsoffPage() {
           risk="Low"
           description="Grow sales of existing products in current markets"
           strategies={[
-            "Loyalty program to increase repeat visits",
-            "Promotions during off-peak hours",
-            "Referral incentives for existing customers",
-            "Enhanced delivery coverage in current area",
+            ...penetrationStrategies,
           ]}
           isRecommended={restaurant.ansoff.recommendation === 'penetration'}
         />
@@ -242,10 +247,7 @@ export default function AnsoffPage() {
           risk="Medium"
           description="Introduce new products to existing markets"
           strategies={[
-            "Healthy menu options based on demand",
-            "Seasonal specials and limited editions",
-            "Expanded dessert menu",
-            "Plant-based alternatives",
+            ...productDevStrategies,
           ]}
           isRecommended={restaurant.ansoff.recommendation === 'productDev'}
         />
@@ -257,10 +259,7 @@ export default function AnsoffPage() {
           risk="Medium"
           description="Enter new markets with existing products"
           strategies={[
-            "Corporate catering services",
-            "Expand delivery radius",
-            "Open in nearby neighborhoods",
-            "Partner with office complexes",
+            ...marketDevStrategies,
           ]}
           isRecommended={restaurant.ansoff.recommendation === 'marketDev'}
         />
@@ -272,10 +271,7 @@ export default function AnsoffPage() {
           risk="Very High"
           description="New products in new markets"
           strategies={[
-            "Ready-to-eat packaged products",
-            "Cooking classes / culinary experiences",
-            "Franchise model in new cities",
-            "Cloud kitchen brands",
+            ...diversificationStrategies,
           ]}
           isRecommended={restaurant.ansoff.recommendation === 'diversification'}
         />
@@ -291,23 +287,29 @@ export default function AnsoffPage() {
         </CardHeader>
         <CardContent>
           <div className="p-4 rounded-lg bg-primary/10 border border-primary/20">
-            <h4 className="font-semibold text-primary mb-2">
-              Focus on Market Penetration
-            </h4>
+              <h4 className="font-semibold text-primary mb-2">
+                {restaurant.ansoffMeta.title || `Focus on ${selectedRecommendationLabel}`}
+              </h4>
             <p className="text-sm text-muted-foreground mb-4">
-              Based on your current strong position and the insights gathered, market penetration offers the best risk-adjusted growth opportunity. Your existing customer base shows high satisfaction, and there's untapped potential in increasing order frequency and capturing more local market share.
+              {recommendationRationale}
             </p>
             <div className="grid md:grid-cols-3 gap-4">
               <div className="text-center">
-                <div className="text-2xl font-bold text-foreground">34%</div>
-                <div className="text-xs text-muted-foreground">Potential increase in repeat visits</div>
+                <div className="text-2xl font-bold text-foreground">
+                  {restaurant.ansoffMeta.potentialUpliftPct}%
+                </div>
+                <div className="text-xs text-muted-foreground">Potential uplift</div>
               </div>
               <div className="text-center">
-                <div className="text-2xl font-bold text-foreground">Low</div>
+                <div className="text-2xl font-bold text-foreground">
+                  {restaurant.ansoffMeta.risk}
+                </div>
                 <div className="text-xs text-muted-foreground">Implementation risk</div>
               </div>
               <div className="text-center">
-                <div className="text-2xl font-bold text-foreground">3-6 mo</div>
+                <div className="text-2xl font-bold text-foreground">
+                  {restaurant.ansoffMeta.timeline}
+                </div>
                 <div className="text-xs text-muted-foreground">Time to see results</div>
               </div>
             </div>

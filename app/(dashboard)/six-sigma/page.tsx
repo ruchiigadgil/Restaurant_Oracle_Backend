@@ -1,11 +1,10 @@
 "use client"
 
-import { useEffect } from "react"
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Progress } from "@/components/ui/progress"
 import { ScrollArea } from "@/components/ui/scroll-area"
-import { useRestaurant, generateMockRestaurantData, type SourcedInsight, type SourceConfidence } from "@/components/restaurant/restaurant-context"
+import { useRestaurant, type SourcedInsight, type SourceConfidence } from "@/components/restaurant/restaurant-context"
 import {
   Activity,
   AlertTriangle,
@@ -124,27 +123,19 @@ function DefectCard({ defect }: { defect: SourcedInsight }) {
 }
 
 export default function SixSigmaPage() {
-  const { restaurant, setRestaurant } = useRestaurant()
-
-  useEffect(() => {
-    if (!restaurant) {
-      const mockData = generateMockRestaurantData(
-        "Paradise Biryani",
-        "https://zomato.com/paradise-biryani",
-        "Hyderabad, India",
-        { 
-          start: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0], 
-          end: new Date().toISOString().split('T')[0] 
-        }
-      )
-      setRestaurant(mockData)
-    }
-  }, [restaurant, setRestaurant])
+  const { restaurant } = useRestaurant()
 
   if (!restaurant) {
     return (
-      <div className="flex items-center justify-center h-[calc(100vh-56px)]">
-        <div className="w-12 h-12 border-4 border-primary/30 border-t-primary rounded-full animate-spin" />
+      <div className="flex items-center justify-center h-[calc(100vh-56px)] px-6">
+        <Card className="framework-card max-w-xl w-full">
+          <CardHeader>
+            <CardTitle className="text-base">No analysis context loaded</CardTitle>
+            <CardDescription>
+              Run Generate Insights first so this page can render Groq + Vector DB analysis.
+            </CardDescription>
+          </CardHeader>
+        </Card>
       </div>
     )
   }
@@ -152,10 +143,11 @@ export default function SixSigmaPage() {
   // Generate variance trend data
   const varianceData = Array.from({ length: 14 }, (_, i) => {
     const baseVariance = restaurant.sixSigma.variance
-    const variation = (Math.random() - 0.5) * 5
+    const wave = Math.sin(i / 2) * 1.8
+    const trend = (i - 7) * 0.08
     return {
       day: new Date(Date.now() - (13 - i) * 24 * 60 * 60 * 1000).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
-      variance: Math.max(0, baseVariance + variation),
+      variance: Math.max(0, Number((baseVariance + wave + trend).toFixed(2))),
       ucl: baseVariance + 10, // Upper Control Limit
       lcl: Math.max(0, baseVariance - 10), // Lower Control Limit
       target: baseVariance,
@@ -172,9 +164,9 @@ export default function SixSigmaPage() {
   const config = consistencyConfig[restaurant.sixSigma.consistency]
   const ConsistencyIcon = config.icon
 
-  // Calculate metrics
-  const defectRate = 3.2 // percentage
-  const dpmo = Math.round(defectRate * 10000) // Defects per million opportunities
+  // Consume metrics from Groq + vector framework output
+  const defectRate = restaurant.sixSigma.defectRate
+  const dpmo = restaurant.sixSigma.dpmo
 
   return (
     <div className="p-6 space-y-6">
@@ -344,11 +336,11 @@ export default function SixSigmaPage() {
         <CardContent>
           <div className="grid md:grid-cols-5 gap-4">
             {[
-              { letter: "D", title: "Define", desc: "Service speed and food consistency are primary concerns" },
-              { letter: "M", title: "Measure", desc: "Track order accuracy and wait times systematically" },
-              { letter: "A", title: "Analyze", desc: "Root cause: kitchen workflow during peak hours" },
-              { letter: "I", title: "Improve", desc: "Implement prep optimization and staff scheduling" },
-              { letter: "C", title: "Control", desc: "Monitor KPIs daily, conduct weekly reviews" },
+              { letter: "D", title: "Define", desc: restaurant.sixSigma.dmaic[0] || "Define top recurring complaint classes" },
+              { letter: "M", title: "Measure", desc: restaurant.sixSigma.dmaic[1] || "Measure defect frequency by source and time window" },
+              { letter: "A", title: "Analyze", desc: restaurant.sixSigma.dmaic[2] || "Analyze root causes by category and shift" },
+              { letter: "I", title: "Improve", desc: restaurant.sixSigma.dmaic[3] || "Improve process bottlenecks in high-defect segments" },
+              { letter: "C", title: "Control", desc: restaurant.sixSigma.dmaic[4] || "Control with weekly KPI and alert thresholds" },
             ].map((step, idx) => (
               <div key={idx} className="p-4 rounded-lg bg-secondary/50 text-center">
                 <div className="w-10 h-10 rounded-full bg-primary/20 flex items-center justify-center mx-auto mb-2">

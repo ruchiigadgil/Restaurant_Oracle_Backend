@@ -38,6 +38,18 @@ export interface FourPsData {
   promotion: SourcedInsight[]
 }
 
+export interface FourPsScores {
+  product: number
+  price: number
+  place: number
+  promotion: number
+}
+
+export interface PESTELSummary {
+  favorable: string
+  watch: string
+}
+
 export interface BCGItem {
   name: string
   category: "star" | "cashCow" | "questionMark" | "dog"
@@ -63,6 +75,25 @@ export interface AnsoffData {
   recommendation: "penetration" | "productDev" | "marketDev" | "diversification"
 }
 
+export interface AnsoffMeta {
+  title: string
+  rationale: string
+  potentialUpliftPct: number
+  risk: string
+  timeline: string
+  strategyCards: {
+    penetration: string[]
+    productDev: string[]
+    marketDev: string[]
+    diversification: string[]
+  }
+}
+
+export interface MECECompliance {
+  mutuallyExclusive: boolean
+  collectivelyExhaustive: boolean
+}
+
 export interface MECECategory {
   category: string
   issues: SourcedInsight[]
@@ -74,6 +105,9 @@ export interface SixSigmaData {
   variance: number
   sigmaLevel: number
   consistency: "excellent" | "good" | "needs-improvement" | "poor"
+  defectRate: number
+  dpmo: number
+  dmaic: string[]
 }
 
 export interface Competitor {
@@ -112,11 +146,16 @@ export interface RestaurantData {
   sentimentTrends: SentimentTrend[]
   swot: SWOTData
   pestel: PESTELData
+  pestelSummary: PESTELSummary
   fourPs: FourPsData
+  fourPsScores: FourPsScores
   bcgMatrix: BCGItem[]
   vrio: VRIOData
+  vrioRecommendations: { leverage: string; barriers: string }
   ansoff: AnsoffData
+  ansoffMeta: AnsoffMeta
   mece: MECECategory[]
+  meceCompliance: MECECompliance
   sixSigma: SixSigmaData
   competitors: Competitor[]
   platformBreakdown: {
@@ -280,6 +319,10 @@ export function generateMockRestaurantData(
         generateInsight("Liquor license renewal process streamlined in your district", "news", true),
       ],
     },
+    pestelSummary: {
+      favorable: "Social demand and digital discovery channels are currently supporting growth.",
+      watch: "Monitor pricing sensitivity, consistency complaints, and compliance-related risks.",
+    },
     fourPs: {
       product: [
         generateInsight("Signature dishes driving 67% of repeat orders", "swiggy", true),
@@ -305,6 +348,12 @@ export function generateMockRestaurantData(
         generateInsight("Zomato Gold membership driving loyalty", "zomato", true),
         generateInsight("Google Ads CTR above industry benchmark at 3.2%", "google", true),
       ],
+    },
+    fourPsScores: {
+      product: 82,
+      price: 77,
+      place: 79,
+      promotion: 74,
     },
     bcgMatrix: [
       { name: "Hyderabadi Biryani", category: "star", mentions: 892, growth: 23, marketShare: 45, sources: [generateInsight("Best biryani in town!", "zomato", true)] },
@@ -334,6 +383,10 @@ export function generateMockRestaurantData(
       },
       competitiveAdvantage: "sustained",
     },
+    vrioRecommendations: {
+      leverage: "Amplify high-sentiment proof points in operations and marketing.",
+      barriers: "Codify quality processes to reduce replicability and protect advantage.",
+    },
     ansoff: {
       marketPenetration: [
         generateInsight("Loyalty program could increase repeat visits by 34%", "swiggy", true),
@@ -352,6 +405,19 @@ export function generateMockRestaurantData(
         generateInsight("Cooking class concept gaining traction in foodie communities", "discord", true),
       ],
       recommendation: "penetration",
+    },
+    ansoffMeta: {
+      title: "Focus on Market Penetration",
+      rationale: "Current sentiment suggests the fastest gains come from improving consistency and repeat behavior in existing markets.",
+      potentialUpliftPct: 18,
+      risk: "Low",
+      timeline: "2-4 months",
+      strategyCards: {
+        penetration: ["Increase repeat-order incentives", "Optimize peak-hour service", "Strengthen review response SLAs"],
+        productDev: ["Expand high-demand categories", "Improve low-rated menu items", "Add test-menu pilots"],
+        marketDev: ["Extend coverage in nearby clusters", "Target corporate meal demand", "Partner with local communities"],
+        diversification: ["Pilot packaged products", "Test catering formats", "Explore adjacent service concepts"],
+      },
     },
     mece: [
       { 
@@ -394,6 +460,10 @@ export function generateMockRestaurantData(
         count: 12
       },
     ],
+    meceCompliance: {
+      mutuallyExclusive: true,
+      collectivelyExhaustive: true,
+    },
     sixSigma: {
       defects: [
         generateInsight("Order accuracy: 3.2% error rate detected across platforms", "swiggy", false),
@@ -403,6 +473,15 @@ export function generateMockRestaurantData(
       variance: 15.3,
       sigmaLevel: 4.2,
       consistency: "good",
+      defectRate: 3.1,
+      dpmo: 31000,
+      dmaic: [
+        "Define top recurring complaint classes",
+        "Measure defect frequency by source and time window",
+        "Analyze root causes by category and shift",
+        "Improve process bottlenecks in high-defect segments",
+        "Control with weekly KPI and alert thresholds",
+      ],
     },
     competitors: [
       { name: "Spice Garden", url: "https://zomato.com/spicegarden", rating: 4.1, reviewCount: 2340, distance: 0.8, lat: 17.4156, lng: 78.4347, strengths: ["Vegetarian variety", "Quick service"], weaknesses: ["Limited seating", "No parking"] },

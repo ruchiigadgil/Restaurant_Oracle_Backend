@@ -41,6 +41,7 @@ function LandingContent() {
   const [formData, setFormData] = useState({
     restaurantName: "",
     zomatoUrl: "",
+    instagramId: "",
     location: "",
     startDate: "",
     endDate: "",
@@ -80,14 +81,45 @@ function LandingContent() {
           includeReviews: true,
         }),
       })
-      const raw = (await res.json()) as ZomatoScrapePayload & { error?: string }
-      if (res.ok && raw && raw.restaurant) {
+      const raw = (await res.json()) as (Partial<ZomatoScrapePayload> & { error?: string })
+      const normalizedReviews = Array.isArray(raw?.reviews) ? raw.reviews : []
+      const normalizedMenuItems = Array.isArray(raw?.menuItems) ? raw.menuItems : []
+      const normalizedErrors = raw?.errors && typeof raw.errors === "object" ? raw.errors : {}
+      const hasAnyScrapeData =
+        Boolean(raw?.restaurant) ||
+        normalizedReviews.length > 0 ||
+        normalizedMenuItems.length > 0 ||
+        Object.keys(normalizedErrors).length > 0
+
+      if (res.ok && raw && hasAnyScrapeData) {
+        const fallbackRestaurant = {
+          name: formData.restaurantName.trim() || null,
+          url: formData.zomatoUrl.trim() || null,
+          address: formData.location.trim() || null,
+          openingHours: null,
+          type: null,
+          street: null,
+          locality: null,
+          region: null,
+          postalCode: null,
+          country: null,
+          latitude: null,
+          longitude: null,
+          phone: null,
+          priceRange: null,
+          paymentAccepted: null,
+          imageUrl: null,
+          cuisine: null,
+          rating: null,
+          ratingCount: null,
+        }
+
         scrapePayload = {
-          ok: Boolean(raw.ok),
-          restaurant: raw.restaurant,
-          reviews: Array.isArray(raw.reviews) ? raw.reviews : [],
-          menuItems: Array.isArray(raw.menuItems) ? raw.menuItems : [],
-          errors: raw.errors && typeof raw.errors === "object" ? raw.errors : {},
+          ok: raw.ok !== false,
+          restaurant: raw.restaurant ?? fallbackRestaurant,
+          reviews: normalizedReviews,
+          menuItems: normalizedMenuItems,
+          errors: normalizedErrors,
         }
         persistZomatoScrapeForSupabase(scrapePayload)
         const errKeys = Object.keys(scrapePayload.errors)
@@ -115,7 +147,7 @@ function LandingContent() {
       { progress: 25, label: "Connecting to data sources..." },
       { progress: 40, label: "Scraping Zomato reviews..." },
       { progress: 55, label: "Analyzing Google Maps data..." },
-      { progress: 65, label: "Processing social media mentions..." },
+      { progress: 65, label: "Unifying social media mentions..." },
       { progress: 78, label: "Running sentiment analysis..." },
       { progress: 90, label: "Generating strategic frameworks..." },
       { progress: 100, label: "Finalizing insights..." },
@@ -133,6 +165,15 @@ function LandingContent() {
       dateRange
     )
 
+    const workingRestaurant = scrapePayload
+      ? mergeZomatoScrapeIntoRestaurant(mock, {
+          scrapedAt: new Date().toISOString(),
+          payload: scrapePayload,
+          userLocation: formData.location.trim(),
+          requestedMaxReviews: Math.min(200, Math.max(1, Number(maxReviews) || 50)),
+        })
+      : mock
+
     if (scrapePayload) {
       const bundle = {
         scrapedAt: new Date().toISOString(),
@@ -143,6 +184,201 @@ function LandingContent() {
       setRestaurant(mergeZomatoScrapeIntoRestaurant(mock, bundle))
     } else {
       setRestaurant(mock)
+    }
+
+    // Step 1: Try to unify social scrapes from multiple sources
+    let socialUnifySuccess = false
+    try {
+      const unifyRes = await fetch('/api/unify/social', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          restaurantName: formData.restaurantName.trim(),
+          instagramId: formData.instagramId.trim() || undefined,
+        }),
+      })
+      const unifyJson = await unifyRes.json()
+      if (unifyRes.ok && unifyJson.ok) {
+        socialUnifySuccess = true
+        toast.success('Social mentions unified', {
+          description: `${unifyJson.mentionsProcessed ?? 0} mentions from ${Object.keys(unifyJson.sourceBreakdown || {}).filter(k => unifyJson.sourceBreakdown[k] > 0).length} sources`,
+        })
+      } else {
+        toast.info('Social unification skipped', {
+          description: unifyJson?.error || 'No social sources available',
+        })
+      }
+    } catch (e) {
+      toast.info('Social unification unavailable', {
+        description: e instanceof Error ? e.message : 'Proceeding without social data',
+      })
+    }
+
+    // Step 2: Try to vectorize the social_unified JSON for RAG queries
+    let vectorizeSuccess = false
+    if (socialUnifySuccess) {
+      try {
+        const vectorizeRes = await fetch('/api/vectorize/social', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            action: 'vectorize',
+            restaurantName: formData.restaurantName.trim(),
+            deleteOldEmbeddings: true,
+          }),
+        })
+        const vectorizeJson = await vectorizeRes.json()
+        if (vectorizeRes.ok) {
+          vectorizeSuccess = true
+          toast.success('Social data vectorized', {
+            description: `${vectorizeJson.rowsStored ?? 0} rows indexed for semantic search`,
+          })
+        } else {
+          toast.warning('Vectorization failed', {
+            description: vectorizeJson?.error || 'Check data format',
+          })
+        }
+      } catch (e) {
+        toast.warning('Vectorization unavailable', {
+          description: e instanceof Error ? e.message : String(e),
+        })
+      }
+    }
+
+    // Step 3: Pull Groq + vector-db frameworks and hydrate frontend with dynamic analysis
+    if (vectorizeSuccess) {
+      try {
+        const insightsRes = await fetch('/api/social/insights', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            restaurantName: formData.restaurantName.trim(),
+          }),
+        })
+        const insightsJson = await insightsRes.json()
+
+        if (insightsRes.ok && insightsJson?.ok && insightsJson?.frameworks) {
+          const makeInsight = (text: string, platform: "google" | "instagram" | "twitter" | "reddit" | "discord" = "google") => ({
+            text,
+            source: "Groq + Vector DB",
+            sourceUrl: "",
+            confidence: "high" as const,
+            platform,
+            date: new Date().toISOString(),
+          })
+
+          const fw = insightsJson.frameworks
+
+          setRestaurant({
+            ...workingRestaurant,
+            pestelSummary: {
+              favorable: fw.pestel?.summary?.favorable || workingRestaurant.pestelSummary.favorable,
+              watch: fw.pestel?.summary?.watch || workingRestaurant.pestelSummary.watch,
+            },
+            fourPs: {
+              product: (fw.fourPs?.product || []).map((t: string) => makeInsight(t, "instagram")),
+              price: (fw.fourPs?.price || []).map((t: string) => makeInsight(t, "google")),
+              place: (fw.fourPs?.place || []).map((t: string) => makeInsight(t, "google")),
+              promotion: (fw.fourPs?.promotion || []).map((t: string) => makeInsight(t, "twitter")),
+            },
+            fourPsScores: {
+              product: Number(fw.fourPs?.scores?.product ?? workingRestaurant.fourPsScores.product),
+              price: Number(fw.fourPs?.scores?.price ?? workingRestaurant.fourPsScores.price),
+              place: Number(fw.fourPs?.scores?.place ?? workingRestaurant.fourPsScores.place),
+              promotion: Number(fw.fourPs?.scores?.promotion ?? workingRestaurant.fourPsScores.promotion),
+            },
+            pestel: {
+              political: (fw.pestel?.political || []).map((t: string) => makeInsight(t, "google")),
+              economic: (fw.pestel?.economic || []).map((t: string) => makeInsight(t, "google")),
+              social: (fw.pestel?.social || []).map((t: string) => makeInsight(t, "instagram")),
+              technological: (fw.pestel?.technological || []).map((t: string) => makeInsight(t, "twitter")),
+              environmental: (fw.pestel?.environmental || []).map((t: string) => makeInsight(t, "google")),
+              legal: (fw.pestel?.legal || []).map((t: string) => makeInsight(t, "google")),
+            },
+            vrio: {
+              value: {
+                score: Number(fw.vrio?.value?.score ?? workingRestaurant.vrio.value.score),
+                insights: (fw.vrio?.value?.insights || []).map((t: string) => makeInsight(t, "google")),
+              },
+              rarity: {
+                score: Number(fw.vrio?.rarity?.score ?? workingRestaurant.vrio.rarity.score),
+                insights: (fw.vrio?.rarity?.insights || []).map((t: string) => makeInsight(t, "google")),
+              },
+              imitability: {
+                score: Number(fw.vrio?.imitability?.score ?? workingRestaurant.vrio.imitability.score),
+                insights: (fw.vrio?.imitability?.insights || []).map((t: string) => makeInsight(t, "reddit")),
+              },
+              organization: {
+                score: Number(fw.vrio?.organization?.score ?? workingRestaurant.vrio.organization.score),
+                insights: (fw.vrio?.organization?.insights || []).map((t: string) => makeInsight(t, "google")),
+              },
+              competitiveAdvantage: fw.vrio?.competitiveAdvantage || workingRestaurant.vrio.competitiveAdvantage,
+            },
+            vrioRecommendations: {
+              leverage: fw.vrio?.recommendations?.leverage || workingRestaurant.vrioRecommendations.leverage,
+              barriers: fw.vrio?.recommendations?.barriers || workingRestaurant.vrioRecommendations.barriers,
+            },
+            ansoff: {
+              marketPenetration: (fw.ansoff?.marketPenetration || []).map((t: string) => makeInsight(t, "google")),
+              productDevelopment: (fw.ansoff?.productDevelopment || []).map((t: string) => makeInsight(t, "instagram")),
+              marketDevelopment: (fw.ansoff?.marketDevelopment || []).map((t: string) => makeInsight(t, "google")),
+              diversification: (fw.ansoff?.diversification || []).map((t: string) => makeInsight(t, "twitter")),
+              recommendation: fw.ansoff?.recommendation || workingRestaurant.ansoff.recommendation,
+            },
+            ansoffMeta: {
+              title: fw.ansoff?.recommendationSummary?.title || workingRestaurant.ansoffMeta.title,
+              rationale: fw.ansoff?.recommendationSummary?.rationale || workingRestaurant.ansoffMeta.rationale,
+              potentialUpliftPct: Number(
+                fw.ansoff?.recommendationSummary?.potentialUpliftPct ??
+                  workingRestaurant.ansoffMeta.potentialUpliftPct
+              ),
+              risk: fw.ansoff?.recommendationSummary?.risk || workingRestaurant.ansoffMeta.risk,
+              timeline: fw.ansoff?.recommendationSummary?.timeline || workingRestaurant.ansoffMeta.timeline,
+              strategyCards: {
+                penetration:
+                  (fw.ansoff?.strategyCards?.penetration || workingRestaurant.ansoffMeta.strategyCards.penetration).slice(0, 6),
+                productDev:
+                  (fw.ansoff?.strategyCards?.productDev || workingRestaurant.ansoffMeta.strategyCards.productDev).slice(0, 6),
+                marketDev:
+                  (fw.ansoff?.strategyCards?.marketDev || workingRestaurant.ansoffMeta.strategyCards.marketDev).slice(0, 6),
+                diversification:
+                  (fw.ansoff?.strategyCards?.diversification || workingRestaurant.ansoffMeta.strategyCards.diversification).slice(0, 6),
+              },
+            },
+            mece: (fw.mece?.categories || []).map((c: any) => ({
+              category: c.category,
+              count: Number(c.count || 0),
+              issues: (c.issues || []).map((t: string) => makeInsight(t, "google")),
+            })),
+            meceCompliance: {
+              mutuallyExclusive:
+                Boolean(fw.mece?.compliance?.mutuallyExclusive ?? workingRestaurant.meceCompliance.mutuallyExclusive),
+              collectivelyExhaustive:
+                Boolean(
+                  fw.mece?.compliance?.collectivelyExhaustive ??
+                    workingRestaurant.meceCompliance.collectivelyExhaustive
+                ),
+            },
+            sixSigma: {
+              defects: (fw.sixSigma?.defects || []).map((t: string) => makeInsight(t, "google")),
+              variance: Number(fw.sixSigma?.variance ?? workingRestaurant.sixSigma.variance),
+              sigmaLevel: Number(fw.sixSigma?.sigmaLevel ?? workingRestaurant.sixSigma.sigmaLevel),
+              consistency: fw.sixSigma?.consistency || workingRestaurant.sixSigma.consistency,
+              defectRate: Number(fw.sixSigma?.defectRate ?? workingRestaurant.sixSigma.defectRate),
+              dpmo: Number(fw.sixSigma?.dpmo ?? workingRestaurant.sixSigma.dpmo),
+              dmaic: (fw.sixSigma?.dmaic || workingRestaurant.sixSigma.dmaic).slice(0, 5),
+            },
+          })
+
+          toast.success('Frameworks generated from Groq + Vector DB', {
+            description: '4Ps, PESTEL, VRIO, Ansoff, MECE and Six Sigma are now live',
+          })
+        }
+      } catch (e) {
+        toast.warning('Could not hydrate dynamic frameworks', {
+          description: e instanceof Error ? e.message : String(e),
+        })
+      }
     }
 
     setIsLoading(false)
@@ -315,6 +551,20 @@ function LandingContent() {
                         />
                       </div>
 
+                      {/* Instagram ID */}
+                      <div className="space-y-2">
+                        <label className="text-sm font-medium text-foreground flex items-center gap-2">
+                          <Link2 className="w-4 h-4 text-muted-foreground" />
+                          Instagram ID (optional)
+                        </label>
+                        <Input
+                          placeholder="e.g., ettarra_coffee"
+                          value={formData.instagramId}
+                          onChange={(e) => handleInputChange("instagramId", e.target.value)}
+                          className="bg-background/50 border-border focus:border-primary"
+                        />
+                      </div>
+
                       {/* Max reviews (Zomato) */}
                       <div className="space-y-2">
                         <label className="text-sm font-medium text-foreground flex items-center gap-2">
@@ -453,7 +703,7 @@ function LandingContent() {
               <Card key={idx} className="framework-card card-hover group cursor-pointer">
                 <CardContent className="p-5">
                   <div className="flex items-start gap-4">
-                    <div className={`w-10 h-10 rounded-lg bg-secondary flex items-center justify-center flex-shrink-0`}>
+                    <div className={`w-10 h-10 rounded-lg bg-secondary flex items-center justify-center shrink-0`}>
                       <framework.icon className={`w-5 h-5 ${framework.color}`} />
                     </div>
                     <div className="flex-1 min-w-0">

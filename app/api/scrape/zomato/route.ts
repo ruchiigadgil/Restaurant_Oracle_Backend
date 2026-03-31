@@ -1,4 +1,5 @@
 import { spawn } from "child_process"
+import fs from "fs"
 import path from "path"
 import { NextResponse } from "next/server"
 
@@ -31,8 +32,22 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: false, error: "Invalid Zomato URL" }, { status: 400 })
   }
 
-  const scriptPath = path.join(process.cwd(), "Zomato-Scraper", "zomato-scraper", "scrape_json.py")
-  const pythonBin = process.env.PYTHON_BIN || "python3"
+  const scriptPath = resolveScraperScriptPath()
+  if (!scriptPath) {
+    return NextResponse.json(
+      {
+        ok: false,
+        error:
+          "Could not locate Zomato scraper script. Expected Zomato-Scraper/zomato-scraper/scrape_json.py under the app root.",
+        restaurant: null,
+        reviews: [],
+        menuItems: [],
+        errors: { script: "Missing scrape_json.py" },
+      },
+      { status: 500 }
+    )
+  }
+  const pythonBin = process.env.PYTHON_BIN || "python"
   const stdin = JSON.stringify({
     url,
     maxReviews,
@@ -48,6 +63,16 @@ export async function POST(request: Request) {
   return NextResponse.json(result.payload)
 }
 
+function resolveScraperScriptPath(): string | null {
+  const cwd = process.cwd()
+  const roots = [cwd, path.join(cwd, "Macbuddies_hn4"), path.join(cwd, "..", "Macbuddies_hn4")]
+  for (const root of roots) {
+    const candidate = path.resolve(root, "Zomato-Scraper", "zomato-scraper", "scrape_json.py")
+    if (fs.existsSync(candidate)) return candidate
+  }
+  return null
+}
+
 function runPython(
   pythonBin: string,
   scriptPath: string,
@@ -55,6 +80,7 @@ function runPython(
 ): Promise<{ ok: true; payload: unknown } | { ok: false; payload: Record<string, unknown>; status: number }> {
   return new Promise((resolve) => {
     const child = spawn(pythonBin, [scriptPath], {
+      cwd: path.dirname(scriptPath),
       env: { ...process.env, PYTHONUNBUFFERED: "1" },
     })
     let stdout = ""

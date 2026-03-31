@@ -1,11 +1,10 @@
 "use client"
 
-import { useEffect } from "react"
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Progress } from "@/components/ui/progress"
 import { ScrollArea } from "@/components/ui/scroll-area"
-import { useRestaurant, generateMockRestaurantData, type SourcedInsight, type SourceConfidence } from "@/components/restaurant/restaurant-context"
+import { useRestaurant, type SourcedInsight, type SourceConfidence } from "@/components/restaurant/restaurant-context"
 import {
   Gem,
   Sparkles,
@@ -225,30 +224,27 @@ function VRIOTable({ vrio }: { vrio: any }) {
 }
 
 export default function VRIOPage() {
-  const { restaurant, setRestaurant } = useRestaurant()
-
-  useEffect(() => {
-    if (!restaurant) {
-      const mockData = generateMockRestaurantData(
-        "Paradise Biryani",
-        "https://zomato.com/paradise-biryani",
-        "Hyderabad, India",
-        { 
-          start: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0], 
-          end: new Date().toISOString().split('T')[0] 
-        }
-      )
-      setRestaurant(mockData)
-    }
-  }, [restaurant, setRestaurant])
+  const { restaurant } = useRestaurant()
 
   if (!restaurant) {
     return (
-      <div className="flex items-center justify-center h-[calc(100vh-56px)]">
-        <div className="w-12 h-12 border-4 border-primary/30 border-t-primary rounded-full animate-spin" />
+      <div className="flex items-center justify-center h-[calc(100vh-56px)] px-6">
+        <Card className="framework-card max-w-xl w-full">
+          <CardHeader>
+            <CardTitle className="text-base">No analysis context loaded</CardTitle>
+            <CardDescription>
+              Run Generate Insights first so this page can render Groq + Vector DB analysis.
+            </CardDescription>
+          </CardHeader>
+        </Card>
       </div>
     )
   }
+
+  const leverageText =
+    restaurant.vrioRecommendations.leverage || "No dynamic leverage recommendation available yet."
+  const barrierText =
+    restaurant.vrioRecommendations.barriers || "No dynamic barrier recommendation available yet."
 
   return (
     <div className="p-6 space-y-6">
@@ -315,13 +311,13 @@ export default function VRIOPage() {
             <div className="p-4 rounded-lg bg-emerald-500/10 border border-emerald-500/20">
               <h4 className="font-medium text-emerald-400 mb-2">Leverage Strengths</h4>
               <p className="text-sm text-muted-foreground">
-                Your authentic recipe heritage and trained staff are key VRIO assets. Continue investing in what makes you unique and communicate these differentiators clearly to customers.
+                {leverageText}
               </p>
             </div>
             <div className="p-4 rounded-lg bg-amber-500/10 border border-amber-500/20">
               <h4 className="font-medium text-amber-400 mb-2">Build Barriers</h4>
               <p className="text-sm text-muted-foreground">
-                Focus on making your advantages harder to imitate through proprietary processes, exclusive supplier relationships, and strong brand recognition.
+                {barrierText}
               </p>
             </div>
           </div>

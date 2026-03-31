@@ -1,0 +1,50 @@
+[
+  {
+    "review": "Best restaurant in the area! Authentic flavors, clean place, and wonderful staff. Every visit is memorable. Highly recommended!",
+    "author": "Neha Gupta",
+    "rating": 5,
+    "timestamp": "2026-03-25T13:40:13.657948"
+  },
+  {
+    "review": "Great experience at Ettarra. Food was delicious and portion sizes are good. Service could have been faster but overall satisfied.",
+    "author": "Priya Sharma",
+    "rating": 4,
+    "timestamp": "2026-03-23T17:40:13.657874"
+  },
+  {
+    "review": "Fantastic vegetarian options here! As a vegetarian, I'm always worried about dining out, but this place has excellent veg menu. Highly satisfied!",
+    "author": "Isha Verma",
+    "rating": 5,
+    "timestamp": "2026-03-22T18:40:13.657995"
+  },
+  {
+    "review": "Dirty place! Kitchen hygiene is a major concern. Saw cockroaches in the dining area. Definitely don't recommend.",
+    "author": "Sneha Mehta",
+    "rating": 1,
+    "timestamp": "2026-03-26T03:40:13.657969"
+  },
+  {
+    "review": "Poor quality food and terrible service. Waited 90 minutes for the order. The food was cold when it arrived. Not recommended at all.",
+    "author": "Amit Singh",
+    "rating": 2,
+    "timestamp": "2026-03-19T19:40:13.657897"
+  },
+  {
+    "review": "Good food but overpriced. Value for money is not great. The quantity of food is less compared to what they charge.",
+    "author": "Rohit Bhat",
+    "rating": 3,
+    "timestamp": "2026-03-21T20:40:13.657987"
+  },
+  {
+    "review": "Perfect for special occasions! The ambiance is romantic and elegant. Food is exquisite. Prices are reasonable for the quality. Loved every moment!",
+    "author": "Anita Mishra",
+    "rating": 5,
+    "timestamp": "2026-03-20T16:40:13.657978"
+  },
+  {
+    "review": "Excellent restaurant! Outstanding food quality and amazing service. The team is very courteous and food is prepared with care. Ambiance is great for family dining as well. Will definitely visit again!",
+    "author": "Rajesh Kumar",
+    "rating": 5,
+    "timestamp": "2026-03-20T03:40:13.657771"
+  }
+]

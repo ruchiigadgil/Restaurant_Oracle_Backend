@@ -12,7 +12,6 @@ import { ScrollArea } from "@/components/ui/scroll-area"
 import { Progress } from "@/components/ui/progress"
 import {
   useRestaurant,
-  generateMockRestaurantData,
   type Competitor,
   type RestaurantData,
   type SourcedInsight,
@@ -191,7 +190,7 @@ function FourPCard({
 }
 
 export default function CompetitorsPage() {
-  const { restaurant, setRestaurant } = useRestaurant()
+  const { restaurant } = useRestaurant()
   const [selectedCompetitor, setSelectedCompetitor] = useState<string | null>(null)
   const [radiusFilter, setRadiusFilter] = useState<string>("all")
   const [newCompetitorUrl, setNewCompetitorUrl] = useState("")
@@ -247,18 +246,9 @@ export default function CompetitorsPage() {
 
   useEffect(() => {
     if (!restaurant) {
-      const mockData = generateMockRestaurantData(
-        "Paradise Biryani",
-        "https://zomato.com/paradise-biryani",
-        "Hyderabad, India",
-        { 
-          start: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0], 
-          end: new Date().toISOString().split('T')[0] 
-        }
-      )
-      setRestaurant(mockData)
+      setLiveCompetitors([])
     }
-  }, [restaurant, setRestaurant])
+  }, [restaurant])
 
   const baseCompetitors = useMemo(() => {
     if (!restaurant) return [] as Competitor[]
@@ -306,14 +296,16 @@ export default function CompetitorsPage() {
     )
   }
 
+  const fourPsScores = restaurant.fourPsScores
+
   // Comparison radar chart data
   const radarData = [
     { metric: 'Rating', you: restaurant.overallRating * 20, competitor: (selectedCompetitorData?.rating || 0) * 20 },
     { metric: 'Reviews', you: Math.min(100, (restaurant.totalReviews / 50)), competitor: Math.min(100, ((selectedCompetitorData?.reviewCount || 0) / 50)) },
-    { metric: 'Sentiment', you: restaurant.sentimentScore, competitor: 70 + Math.random() * 15 },
-    { metric: 'Service', you: 78, competitor: 72 + Math.random() * 10 },
-    { metric: 'Value', you: 82, competitor: 75 + Math.random() * 10 },
-    { metric: 'Ambiance', you: 85, competitor: 70 + Math.random() * 15 },
+    { metric: 'Sentiment', you: restaurant.sentimentScore, competitor: Math.max(55, restaurant.sentimentScore - 6) },
+    { metric: 'Service', you: fourPsScores.product, competitor: Math.max(50, fourPsScores.product - 5) },
+    { metric: 'Value', you: fourPsScores.price, competitor: Math.max(50, fourPsScores.price - 4) },
+    { metric: 'Ambiance', you: fourPsScores.place, competitor: Math.max(50, fourPsScores.place - 6) },
   ]
 
   // Comparison bar chart data
@@ -736,7 +728,7 @@ export default function CompetitorsPage() {
                 <div className="flex items-center gap-2">
                   <Star className="w-5 h-5 text-amber-400 fill-amber-400" />
                   <span className="text-lg font-semibold text-foreground">
-                    Overall Score: {Math.round((85 + 78 + 82 + 75) / 4)}%
+                    Overall Score: {Math.round((fourPsScores.product + fourPsScores.price + fourPsScores.place + fourPsScores.promotion) / 4)}%
                   </span>
                 </div>
               </div>
@@ -745,10 +737,10 @@ export default function CompetitorsPage() {
               <div className="h-[280px]">
                 <ResponsiveContainer width="100%" height="100%">
                   <RadarChart data={[
-                    { metric: 'Product', value: 85 },
-                    { metric: 'Price', value: 78 },
-                    { metric: 'Place', value: 82 },
-                    { metric: 'Promotion', value: 75 },
+                    { metric: 'Product', value: fourPsScores.product },
+                    { metric: 'Price', value: fourPsScores.price },
+                    { metric: 'Place', value: fourPsScores.place },
+                    { metric: 'Promotion', value: fourPsScores.promotion },
                   ]}>
                     <PolarGrid stroke="#333" />
                     <PolarAngleAxis dataKey="metric" tick={{ fill: '#999', fontSize: 12 }} />
@@ -782,7 +774,7 @@ export default function CompetitorsPage() {
               icon={Package}
               insights={restaurant.fourPs.product}
               color="bg-emerald-500/20"
-              score={85}
+              score={fourPsScores.product}
               description="Food quality, menu variety, presentation"
             />
             <FourPCard
@@ -790,7 +782,7 @@ export default function CompetitorsPage() {
               icon={DollarSign}
               insights={restaurant.fourPs.price}
               color="bg-amber-500/20"
-              score={78}
+              score={fourPsScores.price}
               description="Value perception, pricing strategy"
             />
             <FourPCard
@@ -798,7 +790,7 @@ export default function CompetitorsPage() {
               icon={MapPin}
               insights={restaurant.fourPs.place}
               color="bg-blue-500/20"
-              score={82}
+              score={fourPsScores.place}
               description="Location, ambiance, accessibility"
             />
             <FourPCard
@@ -806,7 +798,7 @@ export default function CompetitorsPage() {
               icon={Megaphone}
               insights={restaurant.fourPs.promotion}
               color="bg-pink-500/20"
-              score={75}
+              score={fourPsScores.promotion}
               description="Marketing, social media, brand visibility"
             />
           </div>
@@ -821,25 +813,25 @@ export default function CompetitorsPage() {
                 <div className="p-4 rounded-lg bg-secondary/50">
                   <h4 className="font-medium text-emerald-400 mb-2">Product</h4>
                   <p className="text-xs text-muted-foreground">
-                    Continue focusing on signature dishes. Consider expanding healthy options based on social trends.
+                    {restaurant.fourPs.product[0]?.text || "No product insight available yet."}
                   </p>
                 </div>
                 <div className="p-4 rounded-lg bg-secondary/50">
                   <h4 className="font-medium text-amber-400 mb-2">Price</h4>
                   <p className="text-xs text-muted-foreground">
-                    Introduce more combo meals to increase perceived value. Review delivery pricing strategy.
+                    {restaurant.fourPs.price[0]?.text || "No pricing insight available yet."}
                   </p>
                 </div>
                 <div className="p-4 rounded-lg bg-secondary/50">
                   <h4 className="font-medium text-blue-400 mb-2">Place</h4>
                   <p className="text-xs text-muted-foreground">
-                    Address parking concerns. Consider expanding delivery radius to capture more market.
+                    {restaurant.fourPs.place[0]?.text || "No place insight available yet."}
                   </p>
                 </div>
                 <div className="p-4 rounded-lg bg-secondary/50">
                   <h4 className="font-medium text-pink-400 mb-2">Promotion</h4>
                   <p className="text-xs text-muted-foreground">
-                    Increase Instagram engagement. Explore influencer partnerships for broader reach.
+                    {restaurant.fourPs.promotion[0]?.text || "No promotion insight available yet."}
                   </p>
                 </div>
               </div>

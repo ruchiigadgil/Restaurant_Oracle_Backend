@@ -1,0 +1,94 @@
+[
+  {
+    "content": "Celebrating at Ettarra this weekend. Can't wait!",
+    "author": "happy#2345",
+    "channel": "events",
+    "timestamp": "2026-03-26T08:39:55.986345",
+    "reactions": [
+      {
+        "emoji": "🎉",
+        "count": 5
+      },
+      {
+        "emoji": "🍽️",
+        "count": 9
+      }
+    ]
+  },
+  {
+    "content": "Hygiene issues at Ettarra. Kitchen looked dirty and bathrooms were disgusting.",
+    "author": "health_conscious#3456",
+    "channel": "complaints",
+    "timestamp": "2026-03-25T10:39:55.986372",
+    "reactions": [
+      {
+        "emoji": "🤮",
+        "count": 7
+      },
+      {
+        "emoji": "⚠️",
+        "count": 3
+      }
+    ]
+  },
+  {
+    "content": "The biryani at Ettarra is absolutely incredible! Best I've had in years!",
+    "author": "foodie#1234",
+    "channel": "food-reviews",
+    "timestamp": "2026-03-25T14:39:55.986101",
+    "reactions": [
+      {
+        "emoji": "👍",
+        "count": 5
+      },
+      {
+        "emoji": "❤️",
+        "count": 4
+      }
+    ]
+  },
+  {
+    "content": "Went to Ettarra yesterday and was really disappointed. Service was slow and food was mediocre.",
+    "author": "critic#4567",
+    "channel": "complaints",
+    "timestamp": "2026-03-26T10:39:55.986289",
+    "reactions": [
+      {
+        "emoji": "👎",
+        "count": 12
+      },
+      {
+        "emoji": "😞",
+        "count": 4
+      }
+    ]
+  },
+  {
+    "content": "The desserts at Ettarra are simply divine! Pure bliss!",
+    "author": "dessert_lover#6789",
+    "channel": "food-reviews",
+    "timestamp": "2026-03-25T12:39:55.986359",
+    "reactions": [
+      {
+        "emoji": "😍",
+        "count": 8
+      },
+      {
+        "emoji": "👌",
+        "count": 14
+      }
+    ]
+  },
+  {
+    "content": "Has anyone tried Ettarra? Worth visiting?",
+    "author": "curious#7890",
+    "channel": "food-reviews",
+    "timestamp": "2026-03-26T01:39:55.986329",
+    "reactions": [
+      {
+        "emoji": "🤔",
+        "count": 6
+      }
+    ]
+  }
+]

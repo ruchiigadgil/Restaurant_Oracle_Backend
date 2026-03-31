@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect } from "react"
+import { useEffect, useRef } from "react"
 import Link from "next/link"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
@@ -101,6 +101,7 @@ function SWOTQuadrant({
 
 export default function DashboardPage() {
   const { restaurant, setRestaurant } = useRestaurant()
+  const liveSwotLoadedRef = useRef<string | null>(null)
 
   useEffect(() => {
     if (!restaurant) {
@@ -116,6 +117,65 @@ export default function DashboardPage() {
       setRestaurant(mockData)
     }
   }, [restaurant, setRestaurant])
+
+  useEffect(() => {
+    if (!restaurant?.name) return
+    if (liveSwotLoadedRef.current === restaurant.name) return
+
+    const toInsight = (
+      text: string,
+      type: "strength" | "weakness" | "opportunity" | "threat"
+    ): SourcedInsight => ({
+      text,
+      source: "Groq Social Insights",
+      sourceUrl: "",
+      confidence: type === "strength" || type === "weakness" ? "high" : "medium",
+      platform: "google",
+      date: new Date().toISOString(),
+    })
+
+    const loadLiveSwot = async () => {
+      try {
+        const res = await fetch("/api/social/insights", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ restaurantName: restaurant.name }),
+        })
+        const data = await res.json()
+        if (!res.ok || !data?.ok) return
+
+        const strengths = Array.isArray(data.strengths)
+          ? data.strengths.slice(0, 4).map((t: string) => toInsight(t, "strength"))
+          : []
+        const weaknesses = Array.isArray(data.weaknesses)
+          ? data.weaknesses.slice(0, 4).map((t: string) => toInsight(t, "weakness"))
+          : []
+        const opportunities = Array.isArray(data.opportunities)
+          ? data.opportunities.slice(0, 4).map((t: string) => toInsight(t, "opportunity"))
+          : []
+        const threats = Array.isArray(data.threats)
+          ? data.threats.slice(0, 4).map((t: string) => toInsight(t, "threat"))
+          : []
+
+        if (strengths.length || weaknesses.length || opportunities.length || threats.length) {
+          liveSwotLoadedRef.current = restaurant.name
+          setRestaurant({
+            ...restaurant,
+            swot: {
+              strengths: strengths.length ? strengths : restaurant.swot.strengths,
+              weaknesses: weaknesses.length ? weaknesses : restaurant.swot.weaknesses,
+              opportunities: opportunities.length ? opportunities : restaurant.swot.opportunities,
+              threats: threats.length ? threats : restaurant.swot.threats,
+            },
+          })
+        }
+      } catch {
+        // Keep existing context values as fallback.
+      }
+    }
+
+    void loadLiveSwot()
+  }, [restaurant?.name, setRestaurant])
 
   if (!restaurant) {
     return (
